@@ -63,6 +63,41 @@ run("timetable", () => {
     ok(`${fleet} buses, ${cycle} min cycle, charging ${minutes}: total wait no worse than equal gaps`, r.avgWait <= e.avgWait + 1e-6, `${e.avgWait.toFixed(2)} to ${r.avgWait.toFixed(2)}`);
   }
 });
+run("Dou et al. (2017), Tables 1 to 3", () => {
+  // nine trains from 7:33, riders 43 to 91, 3 minutes walk; minutes counted from 7:00
+  const A = [33, 38, 43, 46, 49, 52, 55, 58, 61], P = [43, 35, 53, 76, 85, 91, 73, 65, 48], g = A.map((a, i) => ({ r: a + 3, w: P[i] })), even = (d, h) => Array.from({ length: 12 }, (_, i) => d + i * h);
+  for (const [name, dep, cap, paper] of [["original schedule", even(32, 4), 80, 2527], ["best equal gaps", even(31, 3), 80, 203], ["best unequal gaps", [30, 36, 41, 46, 49, 52, 55, 58, 61, 64, 74, 84], 80, 90], ["double-decker buses", even(31, 3), 120, 113]]) {
+    const b = E.boardRiders(g, dep, cap); ok(`published waiting time, ${name}: ${paper} min`, near(b.wait, paper, 1e-9) && b.unserved === 0, b.wait);
+  }
+});
+run("bus capacity in the timetable", () => {
+  const tr = Array.from({ length: 40 }, (_, i) => 420 + i * 8), o = { trains: tr, departs: [tr], first: 420, last: 780, run: 25, cycle: 30, fleet: 3, change: 3, maxGap: 40, egress: 900, access: 0, peak: 2, tripCost: 60, charge: null }, free = E.timetable({ ...o }), tight = E.timetable({ ...o, seats: 33 });
+  const z = (d) => { const b = E.boardRiders(tight.gapCost.ready, d, 33); return b.wait + 60 * b.unserved + 60 * d.length; }, d0 = free.rows.map((r) => r.depart), d1 = tight.rows.map((r) => r.depart);
+  ok("no bus carries more than its capacity", tight.rows.every((r) => r.load <= 33 + 1e-9)); ok("adjusting for capacity lowers the total cost", z(d1) < z(d0), `${z(d0).toFixed(0)} to ${z(d1).toFixed(0)}`); ok("adjusted timetable keeps the least gap", d1.every((x, i) => !i || x - d1[i - 1] >= 10));
+});
+run("Xuan, Argote & Daganzo (2011)", () => {
+  for (const [se, paper] of [[1.000001, 3.314], [1.2, 1.989], [1.5, 1.657], [2, 1.527]]) { const c = E.simpleControl(se, 0.1, 1); ok(`Table 1 slack at reliability ${se.toFixed(1)}: ${paper}, within 1%`, near(c.slack / paper, 1, 0.01), c.slack.toFixed(3)); } // the table is rounded: equation 15h itself gives 2.003 where the table prints 1.989
+  const f = 0.6, b = 0.1, s = E.spread("simple", f, b, 1); ok("equations 15c, 15d and 15e", near(s.late ** 2, 1 / (1 - f * f), 1e-6) && near(s.gap ** 2, 2 / (1 - f * f), 1e-6) && near(s.hold ** 2, ((1 + b - f) ** 2 + b * b) / (1 - f * f), 1e-6), [s.late, s.gap, s.hold].map((x) => x.toFixed(3)));
+  ok("without control, bus gaps keep getting worse", E.spread("none", 0, 0.1, 1, 40).gap > 2 * E.spread("none", 0, 0.1, 1, 10).gap); ok("gap control alone lets buses drift from the timetable (Theorem 2)", E.spread("headway", 0.2, 0.1, 1, 300).late > 1.15 * E.spread("headway", 0.2, 0.1, 1, 100).late);
+  // simulation of 3,000 buses against the formulas
+  const N = 3000, beta = 0.1, sigma = 0.25, sim = (rule, x, S, seed) => {
+    const slack = rule === "none" ? 0 : 3 * E.spread(rule, x, beta, sigma).hold, r = E.rng(seed), L = { trips: Array.from({ length: N }, (_, n) => ({ depart: 12 * n, gap: 12, bus: n })), stops: Array.from({ length: S }, () => ({ link: 2, board: () => beta, alight: 0 })), lastLink: 2, riders: () => 0, boardTime: 1, alightTime: 0, minTurn: 0 };
+    const D = E.runDay(L, { rule, x, on: L.stops.map(() => rule !== "none"), slack: L.stops.map(() => slack) }, (n, i, m) => m + sigma * E.gauss(r)).slice(S + 1), v = (a) => { const m = a.reduce((p, q) => p + q, 0) / a.length; return Math.sqrt(a.reduce((p, q) => p + (q - m) ** 2, 0) / a.length); };
+    return { late: v(D.map((q) => q.arr[S] - q.plan[S])), gap: v(D.map((q) => q.gap[S])) };
+  };
+  for (const [rule, x, S] of [["none", 0, 10], ["schedule", 0, 15], ["headway", 0.3, 15], ["simple", 0.6, 15]]) { const a = sim(rule, x, S, 5), p = E.spread(rule, x, beta, sigma, S); ok(`simulation agrees with theory within 6%: ${rule}`, near(a.late / p.late, 1, 0.06) && near(a.gap / p.gap, 1, 0.06), `late ${a.late.toFixed(3)} / ${p.late.toFixed(3)}, gap ${a.gap.toFixed(3)} / ${p.gap.toFixed(3)}`); }
+});
+run("bunching on a feeder route", () => {
+  const wk = (x) => Object.entries(x).filter(([q]) => q.startsWith("WK")).map(([, v]) => v), mk = (gap, travel, access, cv, cycle) => {
+    const rows = [], fleet = Math.ceil(cycle / gap); for (let i = 0; 420 + i * gap <= 1200; i++) rows.push({ depart: 420 + i * gap, bus: i % fleet });
+    const T = wk(kl.departures), ready = wk(kl.arrivals).flat().filter((t) => t > 420 && t < 1190).sort((a, b) => a - b).map((t, _, a) => ({ r: t + 3, w: access / a.length }));
+    return E.loop({ rows, breaks: [], ready, nextTrain: (t) => { const w = T.map((d) => d.find((q) => q >= t)).filter((q) => q !== undefined).map((q) => q - t); return w.length ? w.reduce((a, b) => a + b, 0) / w.length : 0; }, stopsKm: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4], km: 4.2, travel, access, peak: 2, first: 420, last: 1200, change: 3, boardSec: 3, alightSec: 1.5, cv });
+  };
+  const calm = E.bunching(mk(20, 26, 330, 0, 40)); ok("no traffic variation gives no bunching and no late buses", calm.results[0].bunched === 0 && calm.results[0].late === 0 && calm.pick === 0);
+  const L = mk(20, 26, 330, 0.25, 40), a = E.bunching(L), again = E.bunching(L); ok("average simulated round trip matches the time entered", near(a.results[0].run, 26, 0.4), a.results[0].run.toFixed(2)); ok("same settings give the same answer", a.results[0].score === again.results[0].score);
+  const busy = E.bunching(mk(5, 40, 4000, 0.5, 45)), rows = busy.results.map((q) => `${q.ctl.rule} ${(100 * q.bunched).toFixed(1)}% score ${q.score.toFixed(2)}`); ok("a frequent, busy route bunches more than a 20-minute feeder", busy.results[0].bunched > a.results[0].bunched + 0.03, `${(100 * a.results[0].bunched).toFixed(2)}% and ${(100 * busy.results[0].bunched).toFixed(1)}%`);
+  ok("holding reduces bunching on the busy route", Math.min(...busy.results.slice(1).map((q) => q.bunched)) < busy.results[0].bunched, rows.join("; ")); ok("the recommended rule has the lowest score", busy.results.every((q) => q.score >= busy.results[busy.pick].score));
+});
 const bad = R.filter((r) => !r[1]).length; document.getElementById("sum").textContent = bad ? `${bad} of ${R.length} tests failed` : `All ${R.length} tests passed`;
 document.getElementById("out").append(...R.map(([n, c, d]) => { const li = document.createElement("li"); li.className = c ? "" : "bad"; li.textContent = (c ? "Pass: " : "FAIL: ") + n + (d ? " (" + d + ")" : ""); return li; }));
 </script></body></html>

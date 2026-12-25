@@ -20,7 +20,8 @@
     <button role="tab" id="t1" aria-controls="s1" aria-selected="true">1. Demand</button>
     <button role="tab" id="t2" aria-controls="s2" aria-selected="false">2. Routes</button>
     <button role="tab" id="t3" aria-controls="s3" aria-selected="false">3. Timetable</button>
-    <button role="tab" id="t4" aria-controls="s4" aria-selected="false">About</button>
+    <button role="tab" id="t4" aria-controls="s4" aria-selected="false">4. Bunching</button>
+    <button role="tab" id="t5" aria-controls="s5" aria-selected="false">About</button>
   </nav>
 </header>
 <main>
@@ -51,7 +52,7 @@
     <div class="grid">
       <label for="station">Metro station</label><select id="station"></select>
       <label for="k">Shortest paths per destination</label><input id="k" type="number" min="1" max="6" value="3">
-      <label for="maxroutes">Most routes to select</label><input id="maxroutes" type="number" min="1" max="6" value="4">
+      <label for="maxroutes">Number of routes</label><input id="maxroutes" type="number" min="1" max="6" value="3">
       <label for="minkm">Shortest route (km)</label><input id="minkm" type="number" min="0.5" max="10" step="0.5" value="1.5">
       <label for="maxkm">Longest route (km)</label><input id="maxkm" type="number" min="2" max="20" step="0.5" value="10">
       <label for="walk">Walk to a feeder stop (m)</label><input id="walk" type="number" min="100" max="1000" step="50" value="500">
@@ -93,15 +94,31 @@
   </section>
 
   <section id="s4" role="tabpanel" aria-labelledby="t4" hidden>
+    <h2>Bus bunching</h2>
+    <p>A late bus finds more passengers waiting, so it gets later, while the bus behind catches up. This step runs the timetable from step 3 with random traffic and compares ways to stop it.</p>
+    <div class="grid">
+      <label for="travel">Average round trip time (min)</label><input id="travel" type="number" min="5" max="240" value="40">
+      <label for="variation">Traffic variation between stops (%)</label><input id="variation" type="number" min="0" max="100" step="5" value="25">
+      <label for="tripvariation">Variation of a whole trip, such as a jam (%)</label><input id="tripvariation" type="number" min="0" max="60" step="5" value="15">
+      <label for="boardsec">Boarding time (seconds a passenger)</label><input id="boardsec" type="number" min="0.5" max="15" step="0.5" value="3">
+      <label for="alightsec">Getting off (seconds a passenger)</label><input id="alightsec" type="number" min="0.5" max="15" step="0.5" value="1.5">
+    </div>
+    <p class="note">These are starting values. Measure them in the field and enter your own.</p>
+    <div class="row"><button id="checkbunch" class="main">Check bunching</button><button id="buexport" disabled>Save bunching plan to Excel</button></div>
+    <div id="buout"></div>
+  </section>
+
+  <section id="s5" role="tabpanel" aria-labelledby="t5" hidden>
     <h2>What this does</h2>
     <p>Many people live or work too far from a Kochi Metro station to walk. This tool helps plan the feeder buses that connect them.</p>
     <ol>
       <li><b>Demand:</b> shows where feeder passengers start and end their trips.</li>
       <li><b>Routes:</b> compares the shortest road paths from a station and picks the set that serves the most demand with the least riding time.</li>
       <li><b>Timetable:</b> sets feeder departures to match train times, with the buses available and their charging breaks.</li>
+      <li><b>Bunching:</b> tests the timetable against random traffic and finds the best way to keep buses apart.</li>
     </ol>
     <h2>Try it</h2>
-    <p>Open <b>2. Routes</b>, choose a station and press <b>Find routes</b>. Then open <b>3. Timetable</b> and press <b>Make timetable</b>. Each step can be saved to Excel.</p>
+    <p>Open <b>2. Routes</b>, choose a station and press <b>Find routes</b>. Then open <b>3. Timetable</b> and press <b>Make timetable</b>. Then open <b>4. Bunching</b> and press <b>Check bunching</b>. Each step can be saved to Excel.</p>
     <h2>Made by</h2>
     <p><b>Devesh Vinayak</b><br>M.Tech, Transportation Systems Engineering<br>Department of Civil Engineering<br>Indian Institute of Science, Bengaluru</p>
     <p>Developed for M.Tech thesis research on integrating Kochi Metro with feeder services, 2026&ndash;27.</p>
@@ -114,8 +131,14 @@
     </ul>
     <h2>Your data</h2>
     <p>Excel files you open stay in your browser. They are not uploaded or seen by anyone else. The background map is loaded from OpenStreetMap.</p>
-    <h2>Methods</h2>
-    <p>Route ends follow Shrivastav and Dhingra (2001). Route choice follows Verma and Dhingra (2005). Departures are found by dynamic programming. <a href="tests.html">See the calculation tests</a>.</p>
+    <h2>Methods and papers</h2>
+    <ul>
+      <li><b>Route ends:</b> places with at least average demand, reached by paths up to 1.5 times the shortest. Shrivastav and Dhingra (2001).</li>
+      <li><b>Choice of routes:</b> least passenger riding time, with a penalty when over 10% of demand is unserved. Verma and Dhingra (2005), equation 1.</li>
+      <li><b>Timetable:</b> waiting time, bus capacity and trip cost. Based on Dou, Gong, Guo and Tao (2017), equations 1 to 11, solved here by dynamic programming.</li>
+      <li><b>Bunching:</b> bus motion and holding rules. Daganzo (2009); Xuan, Argote and Daganzo (2011), equations 1 to 16.</li>
+    </ul>
+    <p>The <a href="tests.html">calculation tests</a> compare the tool with results published in these papers.</p>
     <h2>Data sources</h2>
     <p>&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (roads, places). Contains data provided by Kochi Metro Rail Limited (stations, train times). <a href="https://jungle-bus.github.io/KochiTransport/">Jungle Bus</a> (bus stops). <a href="https://www.worldpop.org/">WorldPop</a> 2020 (population). <a href="https://github.com/opendatakerala/lsg-kerala-data">Open Data Kerala</a> (local bodies).</p>
   </section>
