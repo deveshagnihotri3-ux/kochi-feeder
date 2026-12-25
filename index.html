@@ -8,49 +8,110 @@
 <meta name="description" content="Find feeder demand around Kochi Metro stations, plan feeder routes and match their timetable to trains. An academic prototype by Devesh Vinayak, IISc Bengaluru.">
 <meta property="og:title" content="Kochi Metro feeder planning">
 <meta property="og:description" content="Demand map, feeder routes and train-matched timetables for Kochi Metro. An academic prototype by Devesh Vinayak.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%232b6a3f'/%3E%3Cpath d='M3 12 8 5l5 5' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='8' cy='5' r='2' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230f3044'/%3E%3Cpath d='M3 12 8 5l5 5' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='8' cy='5' r='2' fill='white'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/fonts/SourceSerif4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="vendor/fonts/SourceSans3.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="home.css">
 </head>
 <body>
-<main>
-  <div class="text">
+<div class="hero">
+  <picture>
+    <source media="(max-width: 700px)" srcset="img/photos/hero-phone.jpg">
+    <img src="img/photos/hero.jpg" width="2400" height="1575" alt="A Kochi Metro train leaving a station on the elevated line above the city, near Kadavanthra">
+  </picture>
+  <header class="wrap">
+    <a class="name" href="index.html">Kochi Metro feeder planning</a>
+    <nav aria-label="Main">
+      <a href="#steps">How it works</a>
+      <a href="#methods">Methods</a>
+      <a href="#sample">Sample data</a>
+    </nav>
+  </header>
+  <div class="wrap title">
     <h1>Feeder bus planning for Kochi Metro</h1>
-    <p class="lead">Load travel survey data to find where feeder buses are needed, plan their routes and match their timetable to the trains.</p>
-
-    <address>
-      <strong>Devesh Vinayak</strong>
-      M.Tech, Transportation Systems Engineering<br>
-      Department of Civil Engineering<br>
-      Indian Institute of Science, Bengaluru
-    </address>
-
-    <p class="go"><a class="start" href="tool.html">Open the planning tool</a></p>
-
-    <h2>What it does</h2>
-    <table>
-      <tr><th scope="col">Step</th><th scope="col">You give</th><th scope="col">You get</th></tr>
-      <tr><th scope="row">1. Demand</th><td>OD survey Excel</td><td>Map of feeder demand areas</td></tr>
-      <tr><th scope="row">2. Routes</th><td>Metro station, number of routes</td><td>Feeder routes, chosen from the shortest paths</td></tr>
-      <tr><th scope="row">3. Timetable</th><td>Buses, metro timetable Excel</td><td>Feeder departures matched to trains</td></tr>
-      <tr><th scope="row">4. Bunching</th><td>Traffic variation</td><td>Rules that keep buses apart</td></tr>
-    </table>
-
-    <h2>Try it with sample data</h2>
-    <p>Save these two files, then open them in steps 1 and 3. The trips and train times in them are made up.</p>
-    <ul>
-      <li><a href="samples/Sample_OD_data.xlsx" download>Sample OD data (Excel)</a>, 200 trips</li>
-      <li><a href="samples/Sample_metro_timetable.xlsx" download>Sample metro timetable (Excel)</a>, all 25 stations</li>
-    </ul>
-
-    <footer>
-      <p>Developed for M.Tech thesis research on integrating Kochi Metro with feeder services, 2026&ndash;27. This is an academic prototype, not an official website of Kochi Metro Rail Limited or IISc.</p>
-      <p>Excel files you open stay in your browser. They are not uploaded.</p>
-    </footer>
+    <p>Load travel survey data to find where feeder buses are needed, plan their routes and match their timetable to the trains.</p>
+    <a class="start" href="tool.html">Open the planning tool</a>
   </div>
-  <figure>
-    <img src="home-map.jpg" width="1235" height="1430" alt="Map of Kochi showing the metro line from Aluva to Tripunithura, main roads and areas of estimated feeder demand">
+</div>
+
+<address>
+  <strong>Devesh Vinayak</strong>
+  M.Tech, Transportation Systems Engineering<br>
+  Department of Civil Engineering, Indian Institute of Science, Bengaluru
+</address>
+
+<main>
+<section class="modes">
+  <div class="wrap opening">
+    <h2>A metro trip starts before the station</h2>
+    <p>Many people live or work too far from a Kochi Metro station to walk. They need a bus, an auto or a boat that arrives in time for the train. This tool plans the feeder buses.</p>
+  </div>
+  <div class="photos">
+    <figure class="metro"><img src="img/photos/metro.jpg" width="1600" height="900" loading="lazy" alt="Kochi Metro train at a platform"><figcaption>Kochi Metro</figcaption></figure>
+    <figure class="boat"><img src="img/photos/water-metro.jpg" width="1500" height="776" loading="lazy" alt="Kochi Water Metro boat on the backwaters"><figcaption>Water Metro</figcaption></figure>
+    <figure><img src="img/photos/feeder-bus.jpg" width="1000" height="836" loading="lazy" alt="Kochi Metro feeder bus under the metro line, going to Kalamassery Metro"><figcaption>Metro feeder bus</figcaption></figure>
+    <figure><img src="img/photos/feeder-auto.jpg" width="1000" height="836" loading="lazy" alt="Kochi Metro feeder auto at a stand"><figcaption>Metro feeder auto</figcaption></figure>
+    <figure><img src="img/photos/city-bus.jpg" width="1000" height="738" loading="lazy" alt="Green private bus at Vyttila Mobility Hub"><figcaption>City bus, Vyttila hub</figcaption></figure>
+  </div>
+</section>
+
+<section id="steps" class="wrap">
+  <h2>From survey data to a feeder timetable</h2>
+  <ol class="steps">
+    <li class="on"><button type="button" aria-expanded="true">Demand</button>
+      <p>Open the survey Excel. The map shows where feeder passengers start and end their trips, beyond walking distance of a station.</p>
+      <img src="img/step1.jpg" width="1350" height="840" alt="Demand step: map of Kochi with demand areas around the metro line"></li>
+    <li><button type="button" aria-expanded="false">Routes</button>
+      <p>Choose a station and the number of routes. The tool compares the shortest road paths and picks the best set.</p>
+      <img src="img/step2.jpg" width="1350" height="840" alt="Routes step: three feeder routes from Kalamassery and a table comparing one to six routes"></li>
+    <li><button type="button" aria-expanded="false">Timetable</button>
+      <p>Enter the buses available. Feeder departures are set to match the trains, with time for charging.</p>
+      <img src="img/step3.jpg" width="1350" height="840" alt="Timetable step: waiting times for equal gaps and for a timetable matched to trains, with the list of departures"></li>
+    <li><button type="button" aria-expanded="false">Bunching</button>
+      <p>Test the timetable against random traffic, and see whether holding buses at stops keeps them apart.</p>
+      <img src="img/step4.jpg" width="1350" height="840" alt="Bunching step: chart of bus positions over one simulated day"></li>
+  </ol>
+  <p class="small">Pictures use estimated demand and the 2025 train timetable. Each step can be saved to Excel. Maps &copy; OpenStreetMap contributors.</p>
+</section>
+
+<section id="methods">
+  <figure class="map">
+    <img src="home-map.jpg" width="1235" height="1430" loading="lazy" alt="Map of Kochi showing the metro line from Aluva to Tripunithura, main roads and areas of estimated feeder demand">
     <figcaption><span class="scale" aria-hidden="true"></span>Estimated feeder demand, low to high. Roads &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Stations: Kochi Metro Rail Limited. Population: WorldPop 2020.</figcaption>
   </figure>
+  <div class="text">
+    <h2>Methods from published research</h2>
+    <dl>
+      <dt>Demand</dt><dd>Kernel density of feeder trip ends <span>Standard GIS method</span></dd>
+      <dt>Routes</dt><dd>Shortest paths to high-demand places, then the set with the least riding time and unserved demand <span>Shrivastav and Dhingra (2001); Verma and Dhingra (2005)</span></dd>
+      <dt>Timetable</dt><dd>Dynamic programming, with the least waiting time and trip cost <span>Model based on Dou, Gong, Guo and Tao (2017)</span></dd>
+      <dt>Bunching</dt><dd>Holding rules compared over 300 simulated days <span>Daganzo (2009); Xuan, Argote and Daganzo (2011)</span></dd>
+    </dl>
+    <p>The timetable and bunching formulas are checked against values published in their papers. See the <a href="tests.html">75 calculation tests</a> or <a href="tool.html#about">more about the methods and data</a>.</p>
+  </div>
+</section>
+
+<section id="sample" class="wrap">
+  <h2>Try it with sample data</h2>
+  <p>Save the <a href="samples/Sample_OD_data.xlsx" download>sample OD data</a> (200 trips) and open it in step 1. Then save the <a href="samples/Sample_metro_timetable.xlsx" download>sample metro timetable</a> (all 25 stations) and open it in step 3. Both are Excel files with made-up trips and train times.</p>
+  <a class="start" href="tool.html">Open the planning tool</a>
+</section>
 </main>
+
+<footer>
+  <p class="who">Designed and made by <strong>Devesh Vinayak</strong>M.Tech, Transportation Systems Engineering<br>Department of Civil Engineering, Indian Institute of Science, Bengaluru</p>
+  <div class="notes">
+      <p>Developed for M.Tech thesis research on integrating Kochi Metro with feeder services, 2026&ndash;27. This is an academic prototype, not an official website of Kochi Metro Rail Limited or IISc.</p>
+      <p>Excel files you open stay in your browser. They are not uploaded.</p>
+      <p class="credits">Photos from Wikimedia Commons, cropped, with number plates blurred:
+        <a href="https://commons.wikimedia.org/wiki/File:Kochi_Metro_Kadavanthra_landscape_03.jpg">metro line</a>, <a href="https://commons.wikimedia.org/wiki/File:Kochi_metro_feeder_bus.jpg">feeder bus</a> and <a href="https://commons.wikimedia.org/wiki/File:Kochi_metro_feeder_auto.jpg">feeder auto</a> by Vis M (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>);
+        <a href="https://commons.wikimedia.org/wiki/File:Private_bus_in_Vytila_Bus_Stand.jpg">city bus</a> by Athulvis (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>);
+        <a href="https://commons.wikimedia.org/wiki/File:Metro_leaving_at_vaddekekota_station.jpg">metro train</a> by 4-RAZOR 01 and <a href="https://commons.wikimedia.org/wiki/File:Kochi_water_metro.jpg">Water Metro</a> by Shyamal (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>). The edited photos keep the same licences.</p>
+  </div>
+</footer>
+<script>
+/* Steps: choosing a name shows its picture. On phones every picture is shown. */
+document.querySelectorAll(".steps button").forEach((b) => b.addEventListener("click", () => document.querySelectorAll(".steps li").forEach((li) => { const on = li.contains(b); li.classList.toggle("on", on); li.querySelector("button").setAttribute("aria-expanded", on); })));
+</script>
 </body>
 </html>

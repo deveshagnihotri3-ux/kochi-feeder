@@ -9,13 +9,15 @@
 <meta name="description" content="Find feeder demand around Kochi Metro stations, plan feeder routes and match their timetable to trains. An academic prototype by Devesh Vinayak, IISc Bengaluru.">
 <meta property="og:title" content="Kochi Metro feeder planning">
 <meta property="og:description" content="Demand map, feeder routes and train-matched timetables for Kochi Metro. An academic prototype by Devesh Vinayak.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%232b6a3f'/%3E%3Cpath d='M3 12 8 5l5 5' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='8' cy='5' r='2' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230f3044'/%3E%3Cpath d='M3 12 8 5l5 5' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='8' cy='5' r='2' fill='white'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="preload" href="vendor/fonts/SourceSerif4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="vendor/fonts/SourceSans3.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <div class="brand"><h1><a href="index.html">Kochi Metro feeder planning</a></h1><p>Made by Devesh Vinayak, IISc Bengaluru</p></div>
+  <div class="brand"><h1><a href="index.html">Kochi Metro feeder planning</a></h1><p>Demand, routes and timetables for feeder buses</p></div>
   <a class="home" href="index.html">Home</a>
   <nav role="tablist" aria-label="Steps">
     <button role="tab" id="t1" aria-controls="s1" aria-selected="true">1. Demand</button>
@@ -148,6 +150,7 @@
 </div>
 <div id="map" aria-label="Map of Kochi"></div>
 </main>
+<footer>Made by <b>Devesh Vinayak</b><span>M.Tech Transportation Systems Engineering, IISc Bengaluru</span></footer>
 <noscript>This tool needs JavaScript.</noscript>
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>

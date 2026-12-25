@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Calculation tests</title><style>body{font:14px/1.5 "Segoe UI",sans-serif;margin:20px}li.bad{color:#a11212;font-weight:600}</style></head>
-<body><h1>Calculation tests</h1><p id="sum">Running…</p><ul id="out"></ul>
+<html lang="en"><head><meta charset="utf-8"><title>Calculation tests</title><link rel="preload" href="vendor/fonts/SourceSerif4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="vendor/fonts/SourceSans3.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts.css"><style>html{background:#f3f9fa url(img/background.jpg) center/cover fixed}body{font:16px/1.5 "Source Sans 3","Segoe UI",sans-serif;margin:28px auto;max-width:900px;padding:0 18px;color:#16262e}h1{color:#0f3044;font-family:"Source Serif 4",Georgia,serif}footer{text-align:center;border-top:1px solid #bfd8dc;margin-top:36px;padding:20px 0}footer b{display:block;font:600 22px "Source Serif 4",Georgia,serif;color:#0f3044}#sum{background:#e3f1f3;border-radius:4px;padding:8px 12px;font-weight:600}a{color:#006a78}li.bad{color:#a11212;font-weight:600}</style></head>
+<body><p><a href="index.html">Home</a></p><h1>Calculation tests</h1><p id="sum">Running…</p><ul id="out"></ul><footer>Made by <b>Devesh Vinayak</b>M.Tech Transportation Systems Engineering, IISc Bengaluru</footer>
 <script src="data/network.js"></script><script src="data/stations.js"></script><script src="data/places.js"></script><script src="data/busstops.js"></script><script src="data/potential.js"></script><script src="js/engine.js"></script>
 <script>
 const E = Engine, R = []; const ok = (n, c, d = "") => R.push([n, !!c, String(d)]); const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;

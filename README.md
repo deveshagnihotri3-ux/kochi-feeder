@@ -53,4 +53,6 @@ D is holding time, d slack, e lateness, h the gap to the bus ahead, H the planne
 Open `tests.html` to run the calculation tests.
 
 ## Data and licences
-© OpenStreetMap contributors (ODbL): roads, places. Jungle Bus KochiTransport GTFS (ODbL): bus stops. Contains data provided by Kochi Metro Rail Limited: stations, train times. WorldPop 2020: population. Open Data Kerala: local body areas. Libraries: Leaflet (BSD 2-Clause), SheetJS Community Edition (Apache 2.0).
+© OpenStreetMap contributors (ODbL): roads, places. Jungle Bus KochiTransport GTFS (ODbL): bus stops. Contains data provided by Kochi Metro Rail Limited: stations, train times. WorldPop 2020: population. Open Data Kerala: local body areas. Libraries: Leaflet (BSD 2-Clause), SheetJS Community Edition (Apache 2.0). Fonts: Source Sans 3 and Source Serif 4 (SIL Open Font License).
+
+Photos on the home page (`img/photos`) are from Wikimedia Commons, cropped, with number plates blurred. Metro line, feeder bus and feeder auto: Vis M, CC BY-SA 4.0. City bus: Athulvis, CC BY-SA 3.0. Metro train: 4-RAZOR 01, CC0. Water Metro: Shyamal, CC0. The edited photos keep the same licences. The home page footer links to each original.

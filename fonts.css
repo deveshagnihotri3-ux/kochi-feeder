@@ -1,0 +1,3 @@
+/* Fonts for every page. Free to use (SIL Open Font License, see vendor/fonts). */
+@font-face { font-family: "Source Sans 3"; src: url("vendor/fonts/SourceSans3.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Source Serif 4"; src: url("vendor/fonts/SourceSerif4.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
