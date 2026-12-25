@@ -13,7 +13,7 @@ nav { display: flex; gap: 2px; }
 nav button { border: 1px solid var(--line); border-bottom: 0; border-radius: 0; background: #e2e2e2; padding: 6px 16px; margin-bottom: -1px; }
 nav button[aria-selected="true"] { background: #fff; font-weight: 600; }
 main { flex: 1; display: flex; min-height: 0; }
-#panel { width: 430px; flex: none; overflow-y: auto; background: #fff; border-right: 1px solid var(--line); padding: 10px 14px 30px; }
+#panel { position: relative; width: 430px; flex: none; overflow-y: auto; background: #fff; border-right: 1px solid var(--line); padding: 10px 14px 30px; }
 #map { flex: 1; min-width: 0; background: #ddd; }
 section[hidden] { display: none; }
 h2 { font-size: 14px; margin: 16px 0 6px; }
