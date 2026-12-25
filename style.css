@@ -50,14 +50,22 @@ tr.pick:hover { background: #f3eff9; }
 tr.on, tr.on:hover { background: #dccff0; }
 .error { color: #a11212; }
 .issues { max-height: 240px; overflow: auto; }
-.legend { background: #fff; border: 1px solid var(--line); border-radius: 2px; padding: 9px 12px; font: 13px/1.55 "Source Sans 3", "Segoe UI", Tahoma, Arial, sans-serif; }
-.legend b { display: block; }
-.legend i { display: inline-block; width: 20px; height: 10px; margin-right: 7px; vertical-align: middle; }
-.legend i.dot { width: 10px; border-radius: 50%; margin: 0 12px 0 5px; }
+.legend { background: #fff; border: 1px solid var(--line); border-radius: 2px; padding: 7px 12px 8px; font: 13px/1.5 "Source Sans 3", "Segoe UI", Tahoma, Arial, sans-serif; }
+.legend summary { cursor: pointer; font-weight: 600; color: var(--deep); font-size: 14px; }
+.legend b { display: block; margin: 3px 0 2px; }
+.legend label { display: flex; align-items: center; cursor: pointer; padding: 1px 0; }
+.legend input { margin: 0 8px 0 0; accent-color: var(--accent); cursor: pointer; }
+.legend i { flex: none; display: inline-block; width: 22px; height: 10px; margin-right: 8px; }
+.legend .bar { height: 5px; }
+.legend .dot { width: 12px; height: 12px; border-radius: 50%; margin: 0 13px 0 5px; }
+.legend .stop { width: 6px; height: 6px; border-radius: 50%; margin: 0 16px 0 8px; }
+.legend .sign { width: 18px; height: 18px; margin: 0 10px 0 2px; }
+.legend .sub { display: flex; align-items: center; padding-left: 21px; }
+.sign svg { display: block; width: 100%; height: 100%; }
 .north { background: none; font: 600 15px/1 "Segoe UI", sans-serif; text-align: center; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
 .routelabel { background: none; border: 0; box-shadow: none; font-weight: 700; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .placing #map { cursor: crosshair; }
 .leaflet-container { font-family: inherit; }
 footer { flex: none; background: var(--deep); color: #d9cdec; text-align: center; font-size: 14px; padding: 6px 12px 7px; }
 footer b { color: #fff; font: 600 16px "Source Sans 3", "Segoe UI", Tahoma, Arial, sans-serif; margin: 0 8px 0 2px; }
-@media (max-width: 800px) { footer span { display: none; } nav { width: 100%; } nav button { flex: 1; padding: 8px 4px; } .legend { font-size: 11px; padding: 4px 7px; } main { flex-direction: column; } #panel { width: 100%; max-height: 55%; border-right: 0; border-bottom: 1px solid var(--line); } #map { min-height: 45%; } }
+@media (max-width: 800px) { footer span { display: none; } nav { width: 100%; } nav button { flex: 1; padding: 8px 4px; } .legend { font-size: 12.5px; padding: 4px 9px; max-height: 38vh; overflow: auto; } main { flex-direction: column; } #panel { width: 100%; max-height: 55%; border-right: 0; border-bottom: 1px solid var(--line); } #map { min-height: 45%; } }
