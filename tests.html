@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Calculation tests</title><style>body{font:14px/1.5 "Segoe UI",sans-serif;margin:20px}li.bad{color:#a11212;font-weight:600}</style></head>
+<body><h1>Calculation tests</h1><p id="sum">Running…</p><ul id="out"></ul>
+<script src="data/network.js"></script><script src="data/stations.js"></script><script src="data/places.js"></script><script src="data/busstops.js"></script><script src="data/potential.js"></script><script src="js/engine.js"></script>
+<script>
+const E = Engine, R = []; const ok = (n, c, d = "") => R.push([n, !!c, String(d)]); const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
+const run = (n, f) => { try { f(); } catch (e) { ok(n + " threw an error", false, e.stack); } };
+
+run("hand network", () => { // A-B-D is 2 km, A-C-D is 3 km, A-D direct is 4 km; checked by hand
+  const deg = 1 / 110.6, P = [[10, 76.3], [10 + deg, 76.3], [10, 76.3 + 2 * deg], [10 + deg, 76.3 + 2 * deg]].flat().map((x) => Math.round(x * 1e5));
+  const n = new E.Network({ nodes: P, edges: [[0, 1, 1000, []], [1, 3, 1000, []], [0, 2, 1500, []], [2, 3, 1500, []], [0, 3, 4000, [Math.round((10 + 3 * deg) * 1e5), Math.round((76.3 - 2 * deg) * 1e5)]]] });
+  const p = E.kShortest(n, 0, 3, 5, { maxShare: 0.9, maxStretch: 3 });
+  ok("shortest path by hand is 2 km", near(p[0].km, 2), p[0].km); ok("second path by hand is 3 km", near(p[1].km, 3), p[1] && p[1].km);
+});
+const net = new E.Network(KD.network), kl = KD.stations.find((s) => s.id === "KLMT");
+run("Kochi network", () => {
+  // Bellman-Ford style check: no edge can shorten any distance, and every node is reached
+  const s = net.snap([kl.lat, kl.lon]).node, t = net.dijkstra(s); ok("all junctions reachable", t.d.every(isFinite)); ok("no edge improves a shortest distance", net.edges.every((e) => Math.abs(t.d[e.a] - t.d[e.b]) <= e.km + 1e-9));
+  let good = true, sorted = true, simple = true, diff = true, first = true, count = 0;
+  for (const st of KD.stations.slice(0, 25)) for (const q of [[10.0112, 76.3659], [9.952, 76.2537], [10.0538, 76.3533]]) {
+    const a = net.snap([st.lat, st.lon]).node, b = net.snap(q).node, ps = E.kShortest(net, a, b, 4, { maxShare: 0.8 }), d = net.dijkstra(a).d[b]; count += ps.length;
+    if (!near(ps[0].km, d, 1e-9)) first = false;
+    ps.forEach((p, i) => { if (!near(p.edges.reduce((x, e) => x + net.edges[e].km, 0), p.km, 1e-6) || p.nodes[0] !== a || p.nodes.at(-1) !== b) good = false; if (i && p.km < ps[i - 1].km) sorted = false; if (new Set(p.nodes).size !== p.nodes.length) simple = false; for (let j = 0; j < i; j++) if (E.overlap(p.line, ps[j].cover) > 0.8) diff = false; });
+  }
+  ok("first path equals the true shortest path (75 pairs)", first, count + " paths"); ok("path length equals the sum of its roads", good); ok("paths are in order of length", sorted); ok("paths do not loop", simple); ok("paths are clearly different", diff);
+});
+run("route choice", () => {
+  const pts = KD.potential.map(([a, b, w]) => ({ p: [a, b], w, dir: "access" })).filter((q) => E.dist(q.p, [kl.lat, kl.lon]) < 7), nodes = E.demandNodes(pts, KD.busstops);
+  ok("joining places keeps total demand", near(nodes.reduce((s, n) => s + n.demand, 0), pts.reduce((s, q) => s + q.w, 0), 1e-6));
+  const o = { K: 3, maxRoutes: 3, minKm: 1.5, maxKm: 10, walk: 0.5, speed: 20, maxUnserved: 0.1, maxShare: 0.8, maxStretch: 1.5, walkZone: 0.8, maxEnds: 8 }, t0 = performance.now(), p = E.planRoutes(net, kl, nodes, o), ms = performance.now() - t0;
+  ok("routes stay within the length limit", p.cands.every((c) => c.km <= 10), p.cands.length + " candidates in " + Math.round(ms) + " ms"); ok("more routes never give a worse score", p.results.every((r, i) => !i || r.value <= p.results[i - 1].value + 1e-9), p.results.map((r) => r.value.toFixed(1)).join(", "));
+  const g = [1, 2, 3].map((R) => E.genetic(p.cands, p.usable, R, o).value), x = p.results.map((r) => r.value); ok("genetic algorithm finds the same best score as checking every combination", g.every((v, i) => near(v, x[i], 1e-6)), g.map((v) => v.toFixed(2)) + " / " + x.map((v) => v.toFixed(2)));
+  // objective by hand: 10 riders for 6 min, 5 unserved of 15 with 10% allowed: 60 + 60 x 3.5 = 270
+  const v = E.objective([0], [{ time: new Map([[0, 6]]) }], [{ demand: 10 }, { demand: 5 }], { maxUnserved: 0.1 }); ok("score matches a hand calculation (270)", near(v.value, 270), v.value);
+});
+run("heatmap", () => {
+  const p = [{ p: [10, 76.3], w: 3 }, { p: [10.03, 76.33], w: 5 }], g = E.density(p, 1, 0.05); ok("heatmap keeps total demand", near(g.z.reduce((a, b) => a + b, 0) * 0.0025, 8, 0.02), (g.z.reduce((a, b) => a + b, 0) * 0.0025).toFixed(3));
+});
+run("survey rows", () => {
+  const g = new E.Gazetteer(KD.places), z = (r) => E.legsFromRows([r], KD.stations, g);
+  let r = z({ origin_place: "x", origin_lat: "10.0112, 76.3659", origin_lon: "", entry_station: "Kalamassery Metro", exit_station: "M.G Road", destination_place: "Menaka", return_same: "Yes", start_time: 0.34375 });
+  ok("one row gives two trips, doubled by the return trip", r.legs.length === 4, r.legs.length); ok("pasted 'lat, lon' is read", near(r.legs[0].p[1], 76.3659)); ok("station spelling is matched", r.legs[0].station === "KLMT" && r.legs[2].station === "MGRD", r.legs.map((l) => l.station)); ok("place name is located", E.dist(r.legs[2].p, [9.978, 76.277]) < 0.3, r.legs[2].how); ok("Excel time is read as 08:15", E.hhmm(r.legs[0].time) === "08:15");
+  r = z({ origin_place: "Qwzxkjh", entry_station: "Aluva", destination_place: "", exit_station: "" }); ok("unknown place is reported, not guessed", r.legs.length === 0 && r.issues.length === 1 && r.issues[0].fix, JSON.stringify(r.issues));
+  r = z({ origin_place: "a", origin_lat: 76.3, origin_lon: 10.0, entry_station: "Aluva" }); ok("swapped coordinates are caught", r.issues.some((i) => /swapped/.test(i.problem)));
+  r = z({ origin_place: "Janatha", entry_station: "Vyttila" }); ok("shared place name uses the one near the station and asks for a check", r.legs[0].check && E.dist(r.legs[0].p, [9.968, 76.313]) < 0.5, r.legs[0].why);
+});
+run("timetable", () => {
+  // trains every 10 min, one bus on a 30 min cycle: by hand the best gaps are 30 and every departure leaves as a train's riders are ready
+  const every = (a, b, s) => Array.from({ length: Math.floor((b - a) / s) + 1 }, (_, i) => a + i * s), tr = every(420, 600, 10);
+  const base = { trains: tr, departs: [tr], first: 420, last: 620, run: 25, cycle: 30, fleet: 1, change: 3, maxGap: 30, egress: 190, access: 0, peak: 1, tripCost: 1, charge: null };
+  const b = E.timetable(base); ok("one bus: gaps are never below the round trip", b.rows.every((r) => r.gap === null || r.gap >= 30), b.rows.map((r) => E.hhmm(r.depart)).join(" ")); ok("departures meet a train's riders", b.rows.slice(0, -1).every((r) => (r.depart - 423) % 10 === 0)); ok("every arriving passenger gets a bus", near(b.rows.reduce((s, r) => s + r.load, 0), 190, 1e-6), b.rows.reduce((s, r) => s + r.load, 0));
+  // small case checked against every possible timetable
+  const sm = { ...base, trains: [420, 427, 441], departs: [[433, 449]], first: 420, last: 450, run: 6, cycle: 8, maxGap: 20, egress: 30, access: 12, tripCost: 25 }, s = E.timetable(sm), T = every(420, 450, 1); let best = Infinity, n = 0;
+  (function go(list) { const u = list.at(-1); if (u !== undefined && u >= 444) { n++; let c = 0, p = 419; for (const t of list) { c += s.gapCost(p, t).total + 25; p = t; } if (c < best) best = c; } for (const t of T) if (u === undefined ? t - 420 <= 10 : t - u >= 8 && t - u <= 20) go([...list, t]); })([]);
+  let c = 0, p = 419; for (const r of s.rows) { c += s.gapCost(p, r.depart).total + 25; p = r.depart; } ok("best of every possible small timetable", near(c, best, 1e-9), `${c.toFixed(3)} / ${best.toFixed(3)} over ${n} timetables`);
+  // real station, several fleets, with charging
+  for (const fleet of [2, 3, 4]) for (const minutes of [0, 50]) for (const cycle of [35, 60]) {
+    const o = { trains: Object.entries(kl.arrivals).filter(([k]) => k.startsWith("WK")).flatMap(([, v]) => v), departs: Object.entries(kl.departures).filter(([k]) => k.startsWith("WK")).map(([, v]) => v), first: 420, last: 1260, run: cycle - 5, cycle, fleet, change: 3, maxGap: 40, egress: 330, access: 330, peak: 2, tripCost: 60, charge: minutes ? { from: 660, minutes } : null };
+    const r = E.timetable(o), e = E.evenTimetable(r, o), a = E.assignBuses(r.rows, o), byBus = {}; let clash = false;
+    r.rows.forEach((x) => { if (byBus[x.bus] !== undefined && x.depart < byBus[x.bus] + cycle) clash = true; byBus[x.bus] = x.depart; if (a.breaks.some((k) => k.bus === x.bus && x.depart < k.to && x.depart + cycle > k.from)) clash = true; });
+    const overlap = a.breaks.some((x, i) => i && x.from < a.breaks[i - 1].to);
+    ok(`${fleet} buses, ${cycle} min cycle, charging ${minutes}: buses never double-booked`, !clash && !a.late && !a.uncharged.length && !overlap, `${r.trips} trips, late ${a.late}, uncharged ${a.uncharged}, wait ${e.waitToBus.toFixed(1)} to ${r.waitToBus.toFixed(1)}`);
+    ok(`${fleet} buses, ${cycle} min cycle, charging ${minutes}: total wait no worse than equal gaps`, r.avgWait <= e.avgWait + 1e-6, `${e.avgWait.toFixed(2)} to ${r.avgWait.toFixed(2)}`);
+  }
+});
+const bad = R.filter((r) => !r[1]).length; document.getElementById("sum").textContent = bad ? `${bad} of ${R.length} tests failed` : `All ${R.length} tests passed`;
+document.getElementById("out").append(...R.map(([n, c, d]) => { const li = document.createElement("li"); li.className = c ? "" : "bad"; li.textContent = (c ? "Pass: " : "FAIL: ") + n + (d ? " (" + d + ")" : ""); return li; }));
+</script></body></html>
