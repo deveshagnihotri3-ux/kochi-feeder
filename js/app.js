@@ -179,8 +179,8 @@
     const P = S.plan, res = P.results[i], sel = res.sel.map((j) => P.cands[j]), asked = val("maxroutes"); S.pickR = i; P.sel = sel;
     const gain = i ? P.results[i - 1].unservedShare - res.unservedShare : 1;
     const out = $("routeout"); fill(out,
-      h("p", { textContent: `${P.usable.length} demand areas use ${P.station.name}. ${P.cands.length} candidate paths were compared. Click a row, or change the number of routes above.` }),
-      asked > P.results.length ? h("p", { className: "error", textContent: `Only ${P.results.length} different routes are possible with these settings.` }) : null,
+      h("p", { textContent: `${P.usable.length} demand areas use ${P.station.name}. ${P.cands.length} candidate paths to ${new Set(P.cands.map((c) => c.place)).size} place${new Set(P.cands.map((c) => c.place)).size > 1 ? "s" : ""} were compared, with at most one route to each place. Click a row, or change the number of routes above.` }),
+      asked > P.results.length ? h("p", { className: "error", textContent: P.results.length === 1 ? "One route is enough here. No other place needs its own route with these settings." : `Only ${P.results.length} routes are needed here. No other place needs its own route with these settings.` }) : null,
       table([["Routes", "n"], ["Demand served", "n"], ["Average ride (min)", "n"], ["Score (lower is better)", "n"]], P.results.map((r) => [r.R, fmt(100 * (1 - r.unservedShare), 0) + "%", fmt(r.avgTime), fmt(r.value, S.source === "potential" ? 1 : 0)]), { click: (j) => { $("maxroutes").value = j + 1; showRoutes(j); }, on: i }),
       h("p", { className: "note", textContent: `Current KMRL feeders pass within ${P.o.walk * 1000} m of ${fmt((100 * P.now) / P.total, 0)}% of this station's demand.` }),
       gain < 0.01 ? h("p", { className: "note", textContent: `The last route adds almost no demand. ${i} route${i > 1 ? "s" : ""} would serve nearly as much.` }) : null,
@@ -338,5 +338,5 @@
   const tabs = [1, 2, 3, 4, 5].map((i) => $("t" + i));
   const open = (i) => tabs.forEach((t, j) => { t.setAttribute("aria-selected", i === j); t.tabIndex = i === j ? 0 : -1; $("s" + (j + 1)).hidden = i !== j; $("source").hidden = i === 4; $("panel").scrollTop = 0; });
   tabs.forEach((t, i) => { t.onclick = () => open(i); t.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = (i + d + tabs.length) % tabs.length; open(n); tabs[n].focus(); } }; });
-  open(location.hash === "#about" ? 4 : 0); showTrains(); usePotential(); window.AppState = S;
+  open(Math.max(0, ["#demand", "#routes", "#timetable", "#bunching", "#about"].indexOf(location.hash))); showTrains(); usePotential(); window.AppState = S;
 })();

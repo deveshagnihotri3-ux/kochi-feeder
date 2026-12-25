@@ -212,18 +212,20 @@
     const unserved = total - served, excess = Math.max(0, unserved - o.maxUnserved * total);
     return { value: time + C.unservedPenalty * excess, time, served, total, unservedShare: total ? unserved / total : 0, avgTime: served ? time / served : 0 };
   }
-  const choose = (n, r) => { let c = 1; for (let i = 0; i < r; i++) c = (c * (n - i)) / (i + 1); return Math.round(c); };
+  /* One route per destination: the "selective search" (Case 1) of Verma & Dhingra (2005). A set never holds two paths to the same place. */
+  const byEnd = (cands) => { const g = new Map(); cands.forEach((c, i) => (g.get(c.place) || g.set(c.place, []).get(c.place)).push(i)); return [...g.values()]; };
+  const countSets = (groups, R) => { const n = [1, ...Array(R).fill(0)]; for (const g of groups) for (let r = R; r > 0; r--) n[r] += n[r - 1] * g.length; return n[R]; }; // number of possible sets of R routes
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
   function exhaustive(cands, nodes, R, o) {
-    let best = null; const sel = [];
-    (function go(s) { if (sel.length === R) { const v = objective(sel, cands, nodes, o); if (!best || v.value < best.value - 1e-9) best = { ...v, sel: sel.slice() }; return; } for (let i = s; i <= cands.length - (R - sel.length); i++) { sel.push(i); go(i + 1); sel.pop(); } })(0);
+    const G = byEnd(cands), sel = []; let best = null;
+    (function go(k) { if (sel.length === R) { const v = objective(sel, cands, nodes, o); if (!best || v.value < best.value - 1e-9) best = { ...v, sel: sel.slice().sort((x, y) => x - y) }; return; } for (let e = k; e <= G.length - (R - sel.length); e++) for (const i of G[e]) { sel.push(i); go(e + 1); sel.pop(); } })(0);
     return best;
   }
   /* Genetic algorithm with the paper's operators: roulette selection, uniform crossover (0.9), mutation (0.1). */
   function genetic(cands, nodes, R, o) {
     const N = cands.length, rnd = rng(o.seed ?? 1), P = o.pool ?? 120, G = o.generations ?? 150, memo = new Map();
-    const fix = (g) => { const s = new Set(g); while (s.size < R) s.add(Math.floor(rnd() * N)); return [...s].slice(0, R).sort((a, b) => a - b); };
+    const fix = (g) => { const s = new Map(), add = (i) => { if (s.size < R && !s.has(cands[i].place)) s.set(cands[i].place, i); }; g.forEach(add); while (s.size < R) add(Math.floor(rnd() * N)); return [...s.values()].sort((a, b) => a - b); };
     const val = (g) => { const k = g.join(); if (!memo.has(k)) memo.set(k, objective(g, cands, nodes, o)); return memo.get(k); };
     let pool = Array.from({ length: P }, () => fix([])), best = null;
     for (let it = 0; it < G; it++) {
@@ -247,17 +249,28 @@
     if (!ends.length) ends = usable.filter((n) => n.roadKm >= o.minKm);
     if (!ends.length) return { usable, cands: [], results: [], reason: "Every demand node is closer than the minimum route length." };
     ends = ends.slice(0, o.maxEnds);
-    const cands = [];
-    for (const e of ends) {
+    const cands = [], onPath = new Set(), total = usable.reduce((s, n) => s + n.demand, 0); // onPath: places on the shortest path to some route end
+    const addEnd = (e) => {
+      let ok = false; const twin = cands.find((c) => c.place.name === e.name && dist(c.place.p, e.p) < 1), place = twin ? twin.place : e; // two areas with the same stop name within 1 km count as one place
       kShortest(net, src.node, info[nodes.indexOf(e)].node, o.K, { treeS: tree, maxShare: o.maxShare, maxStretch: o.maxStretch }).forEach((p, r) => {
         if (p.km > o.maxKm) return;
         const at = serve(p.line, usable, o.walk), time = new Map([...at].map(([j, km]) => [j, (km / o.speed) * 60]));
-        cands.push({ end: e, rank: r + 1, km: p.km, line: p.line, at, time, demand: [...at.keys()].reduce((s, j) => s + usable[j].demand, 0) });
+        cands.push({ end: e, place, rank: r + 1, km: p.km, line: p.line, at, time, demand: [...at.keys()].reduce((s, j) => s + usable[j].demand, 0) });
+        ok = true; if (!r) at.forEach((_, j) => onPath.add(j));
       });
+      return ok;
+    };
+    let count = ends.filter(addEnd).length;
+    /* If too much demand is still off every path, the places left out become route ends too, highest demand first.
+       Shrivastav & Dhingra (2001) take the remaining places in the same order, but insert them into existing routes. */
+    for (const n of usable.filter((q) => q.roadKm >= o.minKm && !ends.includes(q)).sort((x, y) => y.demand - x.demand)) {
+      const left = usable.reduce((s, q, j) => s + (onPath.has(j) ? 0 : q.demand), 0);
+      if (count >= o.maxEnds || left <= o.maxUnserved * total) break;
+      if (!onPath.has(usable.indexOf(n)) && addEnd(n)) count++;
     }
-    const results = [];
-    for (let R = 1; R <= Math.min(o.maxRoutes, cands.length); R++) {
-      const all = choose(cands.length, R), ex = all <= 60000, b = ex ? exhaustive(cands, usable, R, o) : genetic(cands, usable, R, o);
+    const results = [], groups = byEnd(cands);
+    for (let R = 1; R <= Math.min(o.maxRoutes, groups.length); R++) {
+      const all = countSets(groups, R), ex = all <= 60000, b = ex ? exhaustive(cands, usable, R, o) : genetic(cands, usable, R, o);
       results.push({ R, method: ex ? "all combinations checked" : "genetic algorithm", combinations: all, ...b });
     }
     return { usable, cands, results, src };
@@ -468,5 +481,5 @@
   }
 
   const hhmm = (t) => { if (t === null || t === undefined) return ""; t = Math.round(t); return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
-  root.Engine = { C, dist, Network, resample, overlap, cover, kShortest, norm, similarity, Gazetteer, readPoint, clock, legsFromRows, demandNodes, density, serve, objective, exhaustive, genetic, planRoutes, stopsAlong, timetable, evenTimetable, assignBuses, boardRiders, spread, simpleControl, runDay, measure, noiseFor, loop, bunching, rng, gauss, hhmm, level, choose };
+  root.Engine = { C, dist, Network, resample, overlap, cover, kShortest, norm, similarity, Gazetteer, readPoint, clock, legsFromRows, demandNodes, density, serve, objective, exhaustive, genetic, planRoutes, stopsAlong, timetable, evenTimetable, assignBuses, boardRiders, spread, simpleControl, runDay, measure, noiseFor, loop, bunching, rng, gauss, hhmm, level, byEnd, countSets };
 })(typeof window !== "undefined" ? window : globalThis);
