@@ -8,6 +8,7 @@
   const S = { source: "potential", rows: [], legs: [], issues: [], points: [], nodes: [], plan: null, pickR: null, trains: null, table: null, fileName: "" };
 
   function h(tag, props, ...kids) { const e = Object.assign(document.createElement(tag), props || {}); kids.flat().forEach((c) => c !== null && c !== undefined && e.append(c)); return e; }
+  const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k !== null && k !== undefined)); // skips parts that do not apply
   const fmt = (x, d = 1) => (x === null || x === undefined || !isFinite(x) ? "" : Number(x).toLocaleString("en-IN", { maximumFractionDigits: d }));
   const val = (id) => { const e = $(id), v = Number(e.value); if (e.value === "" || !isFinite(v) || !e.checkValidity()) { const l = document.querySelector(`label[for="${id}"]`).textContent; throw new Error(`Check "${l}": ${e.validationMessage || "enter a number"}`); } return v; };
   const mins = (id) => { const t = E.clock($(id).value); if (t === null) throw new Error("Enter a valid time."); return t; };
@@ -180,7 +181,7 @@
   function showRoutes(i) {
     const P = S.plan, res = P.results[i], sel = res.sel.map((j) => P.cands[j]), asked = val("maxroutes"); S.pickR = i; P.sel = sel;
     const gain = i ? P.results[i - 1].unservedShare - res.unservedShare : 1;
-    const out = $("routeout"); out.replaceChildren(
+    const out = $("routeout"); fill(out,
       h("p", { textContent: `${P.usable.length} demand areas use ${P.station.name}. ${P.cands.length} candidate paths were compared. Click a row, or change the number of routes above.` }),
       asked > P.results.length ? h("p", { className: "error", textContent: `Only ${P.results.length} different routes are possible with these settings.` }) : null,
       table([["Routes", "n"], ["Demand served", "n"], ["Average ride (min)", "n"], ["Score (lower is better)", "n"]], P.results.map((r) => [r.R, fmt(100 * (1 - r.unservedShare), 0) + "%", fmt(r.avgTime), fmt(r.value, S.source === "potential" ? 1 : 0)]), { click: (j) => { $("maxroutes").value = j + 1; showRoutes(j); }, on: i }),
@@ -253,7 +254,7 @@
       if (use.uncharged.length) warn.push(`Bus ${use.uncharged.join(", ")} gets no charging break in this period.`);
       if (best.leftBehind > 0.5) warn.push(`At the busiest time about ${fmt(best.leftBehind, 0)} passengers cannot board the first bus. Add a bus or use a larger one.`);
       if (best.peakLoad > seats) warn.push(`Buses to the metro would carry up to ${fmt(best.peakLoad, 0)} passengers, above the capacity of ${seats}.`);
-      $("ttout").replaceChildren(
+      fill($("ttout"),
         table([[""], ["Equal gaps", "n"], ["Matched to trains", "n"], ["Wait saved", "n"]], [["Average wait, train to feeder (min)", fmt(even.waitToBus), fmt(best.waitToBus), cut(even.waitToBus, best.waitToBus)], ["Average wait, feeder to train (min)", fmt(even.waitToTrain), fmt(best.waitToTrain), cut(even.waitToTrain, best.waitToTrain)], ["Feeder trips", even.trips, best.trips, ""], ["Passengers on fullest bus", fmt(even.peakLoad, 0), fmt(best.peakLoad, 0), ""]]),
         h("p", { className: "note", textContent: "Both timetables use the same number of trips. Waiting at stops along the route is not included. A minus sign means the wait got longer." }),
         ...warn.map((w) => h("p", { className: "error", textContent: w })),
