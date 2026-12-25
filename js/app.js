@@ -338,5 +338,5 @@
   const tabs = [1, 2, 3, 4, 5].map((i) => $("t" + i));
   const open = (i) => tabs.forEach((t, j) => { t.setAttribute("aria-selected", i === j); t.tabIndex = i === j ? 0 : -1; $("s" + (j + 1)).hidden = i !== j; $("source").hidden = i === 4; $("panel").scrollTop = 0; });
   tabs.forEach((t, i) => { t.onclick = () => open(i); t.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = (i + d + tabs.length) % tabs.length; open(n); tabs[n].focus(); } }; });
-  open(0); showTrains(); usePotential(); window.AppState = S;
+  open(location.hash === "#about" ? 4 : 0); showTrains(); usePotential(); window.AppState = S;
 })();
