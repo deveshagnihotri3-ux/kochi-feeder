@@ -6,6 +6,8 @@ A browser tool in four steps: demand areas from OD survey data, feeder routes fr
 
 **Do not add survey responses, KMRL ticket data or KMRL internal timetables to this repository. It is public.**
 
+`index.html` is the home page and `tool.html` is the tool. `samples/` holds two Excel files for trying it. Their trips and train times are made up; they are not survey data or Kochi Metro times.
+
 ## Method and sources
 | Step | Rule | Source |
 |---|---|---|

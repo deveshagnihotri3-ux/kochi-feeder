@@ -3,160 +3,54 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Kochi Metro feeder planning | Devesh Vinayak</title>
 <meta name="author" content="Devesh Vinayak">
 <meta name="description" content="Find feeder demand around Kochi Metro stations, plan feeder routes and match their timetable to trains. An academic prototype by Devesh Vinayak, IISc Bengaluru.">
 <meta property="og:title" content="Kochi Metro feeder planning">
 <meta property="og:description" content="Demand map, feeder routes and train-matched timetables for Kochi Metro. An academic prototype by Devesh Vinayak.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%232b6a3f'/%3E%3Cpath d='M3 12 8 5l5 5' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='8' cy='5' r='2' fill='white'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="home.css">
 </head>
 <body>
-<header>
-  <div class="brand"><h1>Kochi Metro feeder planning</h1><p>Made by Devesh Vinayak, IISc Bengaluru</p></div>
-  <nav role="tablist" aria-label="Steps">
-    <button role="tab" id="t1" aria-controls="s1" aria-selected="true">1. Demand</button>
-    <button role="tab" id="t2" aria-controls="s2" aria-selected="false">2. Routes</button>
-    <button role="tab" id="t3" aria-controls="s3" aria-selected="false">3. Timetable</button>
-    <button role="tab" id="t4" aria-controls="s4" aria-selected="false">4. Bunching</button>
-    <button role="tab" id="t5" aria-controls="s5" aria-selected="false">About</button>
-  </nav>
-</header>
 <main>
-<div id="panel">
-  <p id="source" class="source" role="status"></p>
+  <div class="text">
+    <h1>Feeder bus planning for Kochi Metro</h1>
+    <p class="lead">Load travel survey data to find where feeder buses are needed, plan their routes and match their timetable to the trains.</p>
 
-  <section id="s1" role="tabpanel" aria-labelledby="t1">
-    <h2>Load survey data</h2>
-    <p>Files are read on this computer only. Nothing is uploaded.</p>
-    <div class="row">
-      <label class="button" for="odfile">Open OD Excel</label><input type="file" id="odfile" accept=".xlsx,.xls,.csv">
-      <button id="odtemplate">Blank template</button>
-      <button id="odsample">Try made-up data</button>
-    </div>
-    <h2>Demand areas</h2>
-    <div class="grid">
-      <label for="demradius">Join places within (m)</label><input id="demradius" type="number" min="200" max="1500" step="100" value="500">
-      <label for="demwalk">Walking area around stations (m)</label><input id="demwalk" type="number" min="0" max="1500" step="100" value="800">
-    </div>
-    <div id="odsummary"></div>
-    <div id="issues"></div>
-    <div class="row"><button id="demexport">Save demand to Excel</button></div>
-    <div id="demtable" class="table"></div>
-  </section>
+    <address>
+      <strong>Devesh Vinayak</strong>
+      M.Tech, Transportation Systems Engineering<br>
+      Department of Civil Engineering<br>
+      Indian Institute of Science, Bengaluru
+    </address>
 
-  <section id="s2" role="tabpanel" aria-labelledby="t2" hidden>
-    <h2>Find feeder routes</h2>
-    <div class="grid">
-      <label for="station">Metro station</label><select id="station"></select>
-      <label for="k">Shortest paths per destination</label><input id="k" type="number" min="1" max="6" value="3">
-      <label for="maxroutes">Number of routes</label><input id="maxroutes" type="number" min="1" max="6" value="3">
-      <label for="minkm">Shortest route (km)</label><input id="minkm" type="number" min="0.5" max="10" step="0.5" value="1.5">
-      <label for="maxkm">Longest route (km)</label><input id="maxkm" type="number" min="2" max="20" step="0.5" value="10">
-      <label for="walk">Walk to a feeder stop (m)</label><input id="walk" type="number" min="100" max="1000" step="50" value="500">
-      <label for="speed">Average bus speed (km/h)</label><input id="speed" type="number" min="5" max="50" value="20">
-      <label for="unserved">Demand allowed to stay unserved (%)</label><input id="unserved" type="number" min="0" max="60" step="5" value="10">
-      <label for="share">Most overlap between paths (%)</label><input id="share" type="number" min="40" max="100" step="5" value="80">
-    </div>
-    <div class="row"><button id="plan" class="main">Find routes</button><button id="routeexport" disabled>Save routes to Excel</button></div>
-    <div id="routeout"></div>
-  </section>
+    <p class="go"><a class="start" href="tool.html">Open the planning tool</a></p>
 
-  <section id="s3" role="tabpanel" aria-labelledby="t3" hidden>
-    <h2>Feeder timetable</h2>
-    <p>Train times stay fixed. Only feeder departures are planned.</p>
-    <div class="grid">
-      <label for="ttroute">Route</label><select id="ttroute"></select>
-      <label for="day">Day</label><select id="day"><option value="WK">Monday to Saturday</option><option value="WE">Sunday</option></select>
-      <label for="first">First feeder</label><input id="first" type="time" value="07:00">
-      <label for="last">Last feeder</label><input id="last" type="time" value="21:00">
-      <label for="run">Round trip running time (min)</label><input id="run" type="number" min="5" max="240" value="40">
-      <label for="layover">Layover (min)</label><input id="layover" type="number" min="0" max="60" value="5">
-      <label for="fleet">Buses</label><input id="fleet" type="number" min="1" max="12" value="2">
-      <label for="seats">Bus capacity</label><input id="seats" type="number" min="5" max="100" value="33">
-      <label for="change">Train to bus walk (min)</label><input id="change" type="number" min="0" max="15" value="3">
-      <label for="maxgap">Longest gap between buses (min)</label><input id="maxgap" type="number" min="5" max="120" value="40">
-      <label for="egress">Passengers a day from metro</label><input id="egress" type="number" min="0" value="330">
-      <label for="access">Passengers a day to metro</label><input id="access" type="number" min="0" value="330">
-      <label for="tripcost">Cost of one bus trip (passenger-min)</label><input id="tripcost" type="number" min="0" value="60">
-      <label for="charge">Charging break per bus (min, 0 for none)</label><input id="charge" type="number" min="0" max="240" value="50">
-      <label for="chargefrom">Charging starts</label><input id="chargefrom" type="time" value="11:00">
-    </div>
-    <div class="row">
-      <label class="button" for="ttfile">Open metro timetable Excel</label><input type="file" id="ttfile" accept=".xlsx,.xls,.csv">
-      <button id="tttemplate">Timetable template</button>
-    </div>
-    <p id="ttsource" class="note"></p>
-    <div class="row"><button id="maketable" class="main">Make timetable</button><button id="ttexport" disabled>Save timetable to Excel</button></div>
-    <div id="ttout"></div>
-  </section>
+    <h2>What it does</h2>
+    <table>
+      <tr><th scope="col">Step</th><th scope="col">You give</th><th scope="col">You get</th></tr>
+      <tr><th scope="row">1. Demand</th><td>OD survey Excel</td><td>Map of feeder demand areas</td></tr>
+      <tr><th scope="row">2. Routes</th><td>Metro station, number of routes</td><td>Feeder routes, chosen from the shortest paths</td></tr>
+      <tr><th scope="row">3. Timetable</th><td>Buses, metro timetable Excel</td><td>Feeder departures matched to trains</td></tr>
+      <tr><th scope="row">4. Bunching</th><td>Traffic variation</td><td>Rules that keep buses apart</td></tr>
+    </table>
 
-  <section id="s4" role="tabpanel" aria-labelledby="t4" hidden>
-    <h2>Bus bunching</h2>
-    <p>A late bus finds more passengers waiting, so it gets later, while the bus behind catches up. This step runs the timetable from step 3 with random traffic and compares ways to stop it.</p>
-    <div class="grid">
-      <label for="travel">Average round trip time (min)</label><input id="travel" type="number" min="5" max="240" value="40">
-      <label for="variation">Traffic variation between stops (%)</label><input id="variation" type="number" min="0" max="100" step="5" value="25">
-      <label for="tripvariation">Variation of a whole trip, such as a jam (%)</label><input id="tripvariation" type="number" min="0" max="60" step="5" value="15">
-      <label for="boardsec">Boarding time (seconds a passenger)</label><input id="boardsec" type="number" min="0.5" max="15" step="0.5" value="3">
-      <label for="alightsec">Getting off (seconds a passenger)</label><input id="alightsec" type="number" min="0.5" max="15" step="0.5" value="1.5">
-    </div>
-    <p class="note">These are starting values. Measure them in the field and enter your own.</p>
-    <div class="row"><button id="checkbunch" class="main">Check bunching</button><button id="buexport" disabled>Save bunching plan to Excel</button></div>
-    <div id="buout"></div>
-  </section>
-
-  <section id="s5" role="tabpanel" aria-labelledby="t5" hidden>
-    <h2>What this does</h2>
-    <p>Many people live or work too far from a Kochi Metro station to walk. This tool helps plan the feeder buses that connect them.</p>
-    <ol>
-      <li><b>Demand:</b> shows where feeder passengers start and end their trips.</li>
-      <li><b>Routes:</b> compares the shortest road paths from a station and picks the set that serves the most demand with the least riding time.</li>
-      <li><b>Timetable:</b> sets feeder departures to match train times, with the buses available and their charging breaks.</li>
-      <li><b>Bunching:</b> tests the timetable against random traffic and finds the best way to keep buses apart.</li>
-    </ol>
-    <h2>Try it</h2>
-    <p>Open <b>2. Routes</b>, choose a station and press <b>Find routes</b>. Then open <b>3. Timetable</b> and press <b>Make timetable</b>. Then open <b>4. Bunching</b> and press <b>Check bunching</b>. Each step can be saved to Excel.</p>
-    <h2>Made by</h2>
-    <p><b>Devesh Vinayak</b><br>M.Tech, Transportation Systems Engineering<br>Department of Civil Engineering<br>Indian Institute of Science, Bengaluru</p>
-    <p>Developed for M.Tech thesis research on integrating Kochi Metro with feeder services, 2026&ndash;27.</p>
-    <h2>Before you use the results</h2>
+    <h2>Try it with sample data</h2>
+    <p>Save these two files, then open them in steps 1 and 3. The trips and train times in them are made up.</p>
     <ul>
-      <li>This is an academic prototype. It is not an official website of Kochi Metro Rail Limited or IISc.</li>
-      <li>The demand shown at the start is an estimate from population and destinations. It ranks places and does not count passengers.</li>
-      <li>The built-in train times expired on 31 December 2025. Load a current timetable in step 3.</li>
-      <li>One-way streets, narrow roads and traffic are not included. Check routes on the ground.</li>
+      <li><a href="samples/Sample_OD_data.xlsx" download>Sample OD data (Excel)</a>, 200 trips</li>
+      <li><a href="samples/Sample_metro_timetable.xlsx" download>Sample metro timetable (Excel)</a>, all 25 stations</li>
     </ul>
-    <h2>Your data</h2>
-    <p>Excel files you open stay in your browser. They are not uploaded or seen by anyone else. The background map is loaded from OpenStreetMap.</p>
-    <h2>Methods and papers</h2>
-    <ul>
-      <li><b>Route ends:</b> places with at least average demand, reached by paths up to 1.5 times the shortest. Shrivastav and Dhingra (2001).</li>
-      <li><b>Choice of routes:</b> least passenger riding time, with a penalty when over 10% of demand is unserved. Verma and Dhingra (2005), equation 1.</li>
-      <li><b>Timetable:</b> waiting time, bus capacity and trip cost. Based on Dou, Gong, Guo and Tao (2017), equations 1 to 11, solved here by dynamic programming.</li>
-      <li><b>Bunching:</b> bus motion and holding rules. Daganzo (2009); Xuan, Argote and Daganzo (2011), equations 1 to 16.</li>
-    </ul>
-    <p>The <a href="tests.html">calculation tests</a> compare the tool with results published in these papers.</p>
-    <h2>Data sources</h2>
-    <p>&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (roads, places). Contains data provided by Kochi Metro Rail Limited (stations, train times). <a href="https://jungle-bus.github.io/KochiTransport/">Jungle Bus</a> (bus stops). <a href="https://www.worldpop.org/">WorldPop</a> 2020 (population). <a href="https://github.com/opendatakerala/lsg-kerala-data">Open Data Kerala</a> (local bodies).</p>
-  </section>
-</div>
-<div id="map" aria-label="Map of Kochi"></div>
+
+    <footer>
+      <p>Developed for M.Tech thesis research on integrating Kochi Metro with feeder services, 2026&ndash;27. This is an academic prototype, not an official website of Kochi Metro Rail Limited or IISc.</p>
+      <p>Excel files you open stay in your browser. They are not uploaded.</p>
+    </footer>
+  </div>
+  <figure>
+    <img src="home-map.jpg" width="1235" height="1430" alt="Map of Kochi showing the metro line from Aluva to Tripunithura, main roads and areas of estimated feeder demand">
+    <figcaption><span class="scale" aria-hidden="true"></span>Estimated feeder demand, low to high. Roads &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Stations: Kochi Metro Rail Limited. Population: WorldPop 2020.</figcaption>
+  </figure>
 </main>
-<noscript>This tool needs JavaScript.</noscript>
-<script src="vendor/leaflet.js"></script>
-<script src="vendor/xlsx.full.min.js"></script>
-<script src="data/network.js"></script>
-<script src="data/places.js"></script>
-<script src="data/stations.js"></script>
-<script src="data/metroline.js"></script>
-<script src="data/busstops.js"></script>
-<script src="data/feeders.js"></script>
-<script src="data/potential.js"></script>
-<script src="js/settings.js"></script>
-<script src="js/engine.js"></script>
-<script src="js/app.js"></script>
 </body>
 </html>
