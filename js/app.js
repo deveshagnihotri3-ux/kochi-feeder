@@ -57,7 +57,7 @@
   const walkable = (p) => stations.some((s) => E.dist(p, [s.lat, s.lon]) * 1000 <= val("demwalk"));
 
   function showSource() {
-    const t = { potential: "Showing potential demand estimated from open data (population and destinations). It ranks places; it does not count passengers.", sample: "Made-up data for trying the tool. Do not use these results.", survey: `Survey data: ${S.fileName}` }[S.source];
+    const t = { potential: "Showing potential demand estimated from open data (population and destinations). It ranks places; it does not count passengers.", sample: `Made-up sample data: ${S.fileName}. Do not use these results.`, survey: `Survey data: ${S.fileName}` }[S.source];
     $("source").textContent = t; $("source").className = "source" + (S.source === "sample" ? " warn" : "");
   }
   function usePotential() {
@@ -128,19 +128,16 @@
       ["weight", "Leave empty for 1. Later: passengers this interview stands for (station count divided by interviews)", "Calculated"],
       ["", "", ""], ["Privacy", "Do not enter names, phone numbers or exact house addresses. A landmark is enough.", ""]], [24, 70, 34]],
     ["Stations", stationSheet(), [24]]]);
-  $("odfile").onchange = async (ev) => {
-    const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  async function openOD(file, name) { // file: a chosen file, or a downloaded sample
     try {
-      const rows = await readSheet(f, "od"); if (!rows.length) throw new Error("The file has no data rows.");
+      const rows = await readSheet(file, "od"); if (!rows.length) throw new Error("The file has no data rows.");
       const need = ["origin_place", "destination_place", "origin_lat", "destination_lat"]; if (!need.some((c) => c in rows[0])) throw new Error("Column names were not recognised. Use the blank template, and keep its first row.");
-      useRows(rows, "survey", f.name);
+      useRows(rows, rows.some((r) => /^sample/i.test(r.survey_no)) ? "sample" : "survey", name); // sample rows are always labelled as made-up
     } catch (err) { say("odsummary", err); }
-  };
-  $("odsample").onclick = () => {
-    let a = 7; const rnd = () => { a = (a * 16807) % 2147483647; return a / 2147483647; }, tot = KD.potential.reduce((s, q) => s + q[2], 0);
-    const pick = () => { let r = rnd() * tot; for (const q of KD.potential) { r -= q[2]; if (r <= 0) return [+(q[0] + (rnd() - 0.5) * 0.004).toFixed(5), +(q[1] + (rnd() - 0.5) * 0.004).toFixed(5)]; } return [KD.potential[0][0], KD.potential[0][1]]; };
-    const rows = Array.from({ length: 300 }, (_, i) => { const o = pick(), d = pick(), t = 420 + Math.floor(rnd() * 780); return { survey_no: "SAMPLE-" + (i + 1), start_time: E.hhmm(t), origin_place: "Made-up place", origin_lat: o[0], origin_lon: o[1], entry_station: byId[nearestByRoad(o)].name, exit_station: byId[nearestByRoad(d)].name, destination_place: "Made-up place", destination_lat: d[0], destination_lon: d[1], return_same: rnd() < 0.7 ? "Yes" : "No", weight: 1 }; });
-    useRows(rows, "sample", "made-up data");
+  }
+  $("odfile").onchange = (ev) => { const f = ev.target.files[0]; ev.target.value = ""; if (f) openOD(f, f.name); };
+  $("odsample").onclick = async () => {
+    try { const r = await fetch("samples/Sample_OD_data.xlsx"); if (!r.ok) throw new Error(); await openOD(r, "Sample_OD_data.xlsx"); } catch (err) { say("odsummary", new Error("The sample file could not be loaded. Check the internet connection.")); }
   };
   const nodeRows = (nodes) => nodes.map((n) => ({ Area: n.id, "Nearest bus stop": n.name, Latitude: +n.p[0].toFixed(5), Longitude: +n.p[1].toFixed(5), "Nearest station by road": byId[n.station || $("station").value].name, Demand: +n.demand.toFixed(3), "To metro": +n.access.toFixed(3), "From metro": +n.egress.toFixed(3), Records: n.records }));
   $("demexport").onclick = () => {
