@@ -13,8 +13,8 @@ A browser tool in four steps: demand areas from OD survey data, feeder routes fr
 |---|---|---|
 | Demand | Each survey trip gives up to two feeder legs: start place to entry station, and exit station to end place. Legs inside the walking area are left out. | Own |
 | Heatmap | Quartic kernel density, 1 km radius | Standard GIS method |
-| Route ends | Places with at least average demand; paths up to 1.5 times the shortest | Shrivastav & Dhingra 2001 |
-| Route set | Least passenger riding time, plus 60 minutes for each passenger unserved beyond the allowed 10% | Verma & Dhingra 2005, eq. 1 and the penalty in "Application of Genetic Algorithm" |
+| Route ends | Places with at least average demand; paths up to 1.5 times the shortest. If more than the allowed 10% of demand is off every shortest path, the places left out become route ends too, highest demand first | Shrivastav & Dhingra 2001; adding the rest as route ends is own |
+| Route set | Least passenger riding time, plus 60 minutes for each passenger unserved beyond the allowed 10%. At most one route to each place | Verma & Dhingra 2005, eq. 1, the penalty in "Application of Genetic Algorithm", and Case 1 (selective search) |
 | Search | Every combination when there are 60,000 or fewer, otherwise a genetic algorithm (roulette selection, uniform crossover 0.9, mutation 0.1) | Verma & Dhingra 2005 |
 | Boarding | First come, first served, up to the bus capacity | Dou et al. 2017, eqs 4 to 9 |
 | Timetable | Least waiting time plus trip cost, with least and longest gaps | Dou et al. 2017, eqs 1 to 3 and 11 |
@@ -29,6 +29,7 @@ D is holding time, d slack, e lateness, h the gap to the bus ahead, H the planne
 
 ## Where this differs from the papers
 - **Paths.** "Nth shortest" means the Nth shortest path that is clearly different (at most 80% overlap by default), found by routing through every other junction. The 2005 paper uses a strict K-shortest list, whose first paths often differ only by a side street.
+- **Route ends and sets.** Shrivastav and Dhingra insert the remaining places into existing routes; here they get candidate routes of their own. Verma and Dhingra test two cases, one route for each destination (Case 1) and any routes (Case 2), and keep the better score. Here only Case 1 is used, because Case 2 often gave two routes to the same place. Areas with the same stop name within 1 km count as one place.
 - **Timetable search.** Dou et al. use a genetic algorithm. Here dynamic programming finds the best timetable directly; if riders would be left behind, a local search then includes bus capacity, and that last step is not guaranteed to be the best. Trip cost is a fixed cost per trip, not V/h. Passengers going to the metro, the number of buses, layover and charging are additions.
 - **Bunching.** The formulas assume equal gaps, endless slack and independent delays. The simulation drops these: it uses the real timetable, never holds for a negative time, carries late buses into their next trip, and adds delays that slow a whole trip. Holding rules, slack and holding stops are chosen on 40 simulated days and judged on 300 other days.
 
@@ -53,6 +54,6 @@ D is holding time, d slack, e lateness, h the gap to the bus ahead, H the planne
 Open `tests.html` to run the calculation tests.
 
 ## Data and licences
-© OpenStreetMap contributors (ODbL): roads, places. Jungle Bus KochiTransport GTFS (ODbL): bus stops. Contains data provided by Kochi Metro Rail Limited: stations, train times. WorldPop 2020: population. Open Data Kerala: local body areas. Libraries: Leaflet (BSD 2-Clause), SheetJS Community Edition (Apache 2.0). Fonts: Source Sans 3 and Source Serif 4 (SIL Open Font License).
+© OpenStreetMap contributors (ODbL): roads, places. Jungle Bus KochiTransport GTFS (ODbL): bus stops. Contains data provided by Kochi Metro Rail Limited: stations, train times. WorldPop 2020: population. Open Data Kerala: local body areas. Libraries: Leaflet (BSD 2-Clause), SheetJS Community Edition (Apache 2.0). Font: Source Sans 3 (SIL Open Font License).
 
 Photos on the home page (`img/photos`) are from Wikimedia Commons, cropped, with number plates blurred. Metro line, feeder bus and feeder auto: Vis M, CC BY-SA 4.0. City bus: Athulvis, CC BY-SA 3.0. Metro train: 4-RAZOR 01, CC0. Water Metro: Shyamal, CC0. The edited photos keep the same licences. The home page footer links to each original.
