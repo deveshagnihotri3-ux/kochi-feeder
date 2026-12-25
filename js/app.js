@@ -114,7 +114,7 @@
   }
   const norm = (k) => String(k).trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
   const stationSheet = () => [["Station names to use"], ...stations.map((s) => [s.name])];
-  const settings = () => [["Setting", "Value"], ["Demand source", $("source").textContent], ...[...document.querySelectorAll("#s1 .grid label, #s2 .grid label, #s3 .grid label")].map((l) => { const e = $(l.htmlFor); return [l.textContent, e.selectedOptions ? (e.selectedOptions[0] || {}).textContent || "" : e.value]; }), ["Made on", new Date().toLocaleString("en-IN")]];
+  const settings = () => [["Setting", "Value"], ["Demand source", $("source").textContent], ...[...document.querySelectorAll("#s1 .grid label, #s2 .grid label, #s3 .grid label, #s4 .grid label")].map((l) => { const e = $(l.htmlFor); return [l.textContent, e.selectedOptions ? (e.selectedOptions[0] || {}).textContent || "" : e.value]; }), ["Made on", new Date().toLocaleString("en-IN")]];
 
   $("odtemplate").onclick = () => save("OD_template.xlsx", [
     ["OD", [COLS], COLS.map((c) => Math.max(12, c.length + 2))],
@@ -159,7 +159,7 @@
         const st = byId[$("station").value], pts = S.points.filter((q) => q.station === st.id && !walkable(q.p));
         if (!pts.length) throw new Error(`No demand outside walking distance uses ${st.name}. Choose another station.`);
         const nodes = E.demandNodes(pts, KD.busstops, { radius: val("demradius") / 1000 });
-        const o = { K: val("k"), maxRoutes: val("maxroutes"), minKm: val("minkm"), maxKm: val("maxkm"), walk: val("walk") / 1000, speed: val("speed"), maxUnserved: val("unserved") / 100, maxShare: val("share") / 100, maxStretch: 1.5, walkZone: val("demwalk") / 1000, maxEnds: E.C.maxRouteEnds };
+        const o = { K: val("k"), maxRoutes: 6, minKm: val("minkm"), maxKm: val("maxkm"), walk: val("walk") / 1000, speed: val("speed"), maxUnserved: val("unserved") / 100, maxShare: val("share") / 100, maxStretch: 1.5, walkZone: val("demwalk") / 1000, maxEnds: E.C.maxRouteEnds };
         if (o.minKm >= o.maxKm) throw new Error("The shortest route must be below the longest route.");
         const t0 = performance.now(), plan = E.planRoutes(net, st, nodes, o); plan.ms = performance.now() - t0;
         if (!plan.cands.length) throw new Error(plan.reason || "No path met the length limits.");
@@ -167,19 +167,25 @@
         KD.feeders.forEach((f) => { const l = f.route.startsWith("F1") ? null : f.line; if (l) E.serve(l, plan.usable, o.walk).forEach((_, j) => have.add(j)); });
         Object.assign(plan, { station: st, o, total, now: [...have].reduce((s, j) => s + plan.usable[j].demand, 0) });
         plan.cands.forEach((c) => (c.stops = null)); S.plan = plan;
-        // fewest routes that meet the demand limit, or else the fewest within 3% of the best score
-        const ok = plan.results.findIndex((r) => r.unservedShare <= o.maxUnserved + 1e-9), best = Math.min(...plan.results.map((r) => r.value)); showRoutes(ok >= 0 ? ok : plan.results.findIndex((r) => r.value <= best * 1.03 + 1e-9)); $("routeexport").disabled = false;
+        showRoutes(Math.min(val("maxroutes"), plan.results.length) - 1); $("routeexport").disabled = false;
       } catch (err) { S.plan = null; routes.clearLayers(); drawLegend(); fillTimetableRoutes(); $("routeexport").disabled = true; say("routeout", err); }
       $("plan").disabled = false;
     }, 30);
   };
+  // any change in step 2 updates the routes; the number of routes only switches the view
+  let timer = null; const later = (f, ms) => { clearTimeout(timer); timer = setTimeout(f, ms); };
+  $("maxroutes").addEventListener("change", () => { if (!S.plan) return; try { showRoutes(Math.min(val("maxroutes"), S.plan.results.length) - 1); } catch (err) { say("routeout", err); } });
+  document.querySelectorAll("#s2 input, #s2 select").forEach((el) => { if (el.id !== "maxroutes") el.addEventListener("change", () => { if ($("routeout").childNodes.length) later(() => $("plan").click(), 50); }); });
   const stopsOf = (c) => c.stops || (c.stops = E.stopsAlong(c.line, KD.busstops));
   function showRoutes(i) {
-    const P = S.plan, res = P.results[i], sel = res.sel.map((j) => P.cands[j]); S.pickR = i; P.sel = sel;
+    const P = S.plan, res = P.results[i], sel = res.sel.map((j) => P.cands[j]), asked = val("maxroutes"); S.pickR = i; P.sel = sel;
+    const gain = i ? P.results[i - 1].unservedShare - res.unservedShare : 1;
     const out = $("routeout"); out.replaceChildren(
-      h("p", { textContent: `${P.usable.length} demand areas use ${P.station.name}. ${P.cands.length} candidate paths were compared. Click a row to see that set of routes.` }),
-      table([["Routes", "n"], ["Demand served", "n"], ["Average ride (min)", "n"], ["Score (lower is better)", "n"]], P.results.map((r) => [r.R, fmt(100 * (1 - r.unservedShare), 0) + "%", fmt(r.avgTime), fmt(r.value, S.source === "potential" ? 1 : 0)]), { click: showRoutes, on: i }),
+      h("p", { textContent: `${P.usable.length} demand areas use ${P.station.name}. ${P.cands.length} candidate paths were compared. Click a row, or change the number of routes above.` }),
+      asked > P.results.length ? h("p", { className: "error", textContent: `Only ${P.results.length} different routes are possible with these settings.` }) : null,
+      table([["Routes", "n"], ["Demand served", "n"], ["Average ride (min)", "n"], ["Score (lower is better)", "n"]], P.results.map((r) => [r.R, fmt(100 * (1 - r.unservedShare), 0) + "%", fmt(r.avgTime), fmt(r.value, S.source === "potential" ? 1 : 0)]), { click: (j) => { $("maxroutes").value = j + 1; showRoutes(j); }, on: i }),
       h("p", { className: "note", textContent: `Current KMRL feeders pass within ${P.o.walk * 1000} m of ${fmt((100 * P.now) / P.total, 0)}% of this station's demand.` }),
+      gain < 0.01 ? h("p", { className: "note", textContent: `The last route adds almost no demand. ${i} route${i > 1 ? "s" : ""} would serve nearly as much.` }) : null,
       h("h3", { textContent: "Selected routes" }),
       table([[""], ["To"], ["Path"], ["Km", "n"], ["Ride (min)", "n"], ["Demand", "n"]], sel.map((c, j) => [h("b", { textContent: j + 1, style: "color:" + ROUTE_COLOURS[j] }), c.end.name, ord(c.rank) + " shortest", fmt(c.km), fmt((c.km / P.o.speed) * 60, 0), fmt((100 * c.demand) / P.total, 0) + "%"])),
       res.unservedShare > P.o.maxUnserved ? h("p", { className: "note", textContent: `${fmt(100 * res.unservedShare, 0)}% of demand is still unserved, above your ${fmt(100 * P.o.maxUnserved, 0)}% limit. Allow more routes, a longer route or more paths.` }) : null,
@@ -206,12 +212,13 @@
 
   /* ---------- step 3 ---------- */
   function fillTimetableRoutes() {
-    const s = $("ttroute"); s.replaceChildren(); $("ttout").replaceChildren(); $("ttexport").disabled = true; S.table = null;
+    const s = $("ttroute"); s.replaceChildren(); $("ttout").replaceChildren(); clearBunching(); $("ttexport").disabled = true; S.table = null;
     if (!S.plan || !S.plan.sel) { s.append(h("option", { value: "", textContent: "Find routes first" })); return; }
     S.plan.sel.forEach((c, i) => s.append(h("option", { value: i, textContent: `${i + 1}: ${S.plan.station.name} to ${c.end.name}` }))); setRun();
   }
-  function setRun() { const c = S.plan && S.plan.sel && S.plan.sel[$("ttroute").value]; if (c) $("run").value = Math.max(5, Math.round((2 * c.km * 60) / S.plan.o.speed)); }
-  $("ttroute").onchange = setRun;
+  function setRun() { const c = S.plan && S.plan.sel && S.plan.sel[$("ttroute").value]; if (c) $("run").value = $("travel").value = Math.max(5, Math.round((2 * c.km * 60) / S.plan.o.speed)); }
+  $("ttroute").onchange = () => { setRun(); if ($("ttout").childNodes.length) $("maketable").click(); };
+  document.querySelectorAll("#s3 .grid input, #day").forEach((el) => el.addEventListener("change", () => { if ($("ttout").childNodes.length) $("maketable").click(); }));
   function trainTimes(st) {
     if (S.trains) {
       const mine = S.trains.rows.filter((r) => r.id === st.id), dep = new Map();
@@ -238,13 +245,14 @@
     try {
       const P = S.plan; if (!P || !P.sel) throw new Error("Find and select a route in step 2 first.");
       const route = P.sel[$("ttroute").value], tr = trainTimes(P.station), run = val("run"), mn = val("charge");
-      const o = { trains: tr.arrivals, departs: tr.departs, first: mins("first"), last: mins("last"), run, cycle: run + val("layover"), fleet: val("fleet"), change: val("change"), maxGap: val("maxgap"), egress: val("egress"), access: val("access"), peak: E.C.peakFactor, tripCost: val("tripcost"), charge: mn > 0 ? { from: mins("chargefrom"), minutes: mn } : null };
+      const o = { trains: tr.arrivals, departs: tr.departs, first: mins("first"), last: mins("last"), run, cycle: run + val("layover"), fleet: val("fleet"), change: val("change"), maxGap: val("maxgap"), egress: val("egress"), access: val("access"), peak: E.C.peakFactor, tripCost: val("tripcost"), seats: val("seats"), charge: mn > 0 ? { from: mins("chargefrom"), minutes: mn } : null };
       if (o.last - o.first < 60) throw new Error("The last feeder must be at least an hour after the first."); if (o.egress + o.access <= 0) throw new Error("Enter the number of passengers.");
-      const best = E.timetable(o), even = E.evenTimetable(best, o), use = E.assignBuses(best.rows, o), seats = val("seats"); S.table = { best, even, use, o, route, station: P.station };
+      const best = E.timetable(o), even = E.evenTimetable(best, o), use = E.assignBuses(best.rows, o), seats = val("seats"); S.table = { best, even, use, o, route, station: P.station }; clearBunching();
       const cut = (a, b) => (a > 0 ? `${fmt((100 * (a - b)) / a, 0)}%` : ""), warn = [];
       if (use.late) warn.push(`${use.late} trips have no free bus. Add a bus or lower the charging break.`);
       if (use.uncharged.length) warn.push(`Bus ${use.uncharged.join(", ")} gets no charging break in this period.`);
-      if (best.peakLoad > seats) warn.push(`The fullest bus would carry about ${fmt(best.peakLoad, 0)} passengers, above its capacity of ${seats}.`);
+      if (best.leftBehind > 0.5) warn.push(`At the busiest time about ${fmt(best.leftBehind, 0)} passengers cannot board the first bus. Add a bus or use a larger one.`);
+      if (best.peakLoad > seats) warn.push(`Buses to the metro would carry up to ${fmt(best.peakLoad, 0)} passengers, above the capacity of ${seats}.`);
       $("ttout").replaceChildren(
         table([[""], ["Equal gaps", "n"], ["Matched to trains", "n"], ["Wait saved", "n"]], [["Average wait, train to feeder (min)", fmt(even.waitToBus), fmt(best.waitToBus), cut(even.waitToBus, best.waitToBus)], ["Average wait, feeder to train (min)", fmt(even.waitToTrain), fmt(best.waitToTrain), cut(even.waitToTrain, best.waitToTrain)], ["Feeder trips", even.trips, best.trips, ""], ["Passengers on fullest bus", fmt(even.peakLoad, 0), fmt(best.peakLoad, 0), ""]]),
         h("p", { className: "note", textContent: "Both timetables use the same number of trips. Waiting at stops along the route is not included. A minus sign means the wait got longer." }),
@@ -252,7 +260,7 @@
         use.breaks.length ? h("p", { textContent: "Charging: " + use.breaks.map((b) => `bus ${b.bus} ${E.hhmm(b.from)} to ${E.hhmm(b.to)}`).join(", ") }) : null,
         table([["Departs", "n"], ["Bus", "n"], ["Trains met", "n"], ["Average wait", "n"], ["Back", "n"]], best.rows.map((r) => [E.hhmm(r.depart), r.bus, r.trainsMet.map(E.hhmm).join(" "), fmt(r.wait), E.hhmm(r.back)])));
       $("ttexport").disabled = false;
-    } catch (err) { S.table = null; $("ttexport").disabled = true; say("ttout", err); }
+    } catch (err) { S.table = null; clearBunching(); $("ttexport").disabled = true; say("ttout", err); }
   };
   $("ttexport").onclick = () => {
     const { best, even, use, station, route } = S.table;
@@ -262,9 +270,75 @@
       ["Charging", [["Bus", "From", "To"], ...use.breaks.map((b) => [b.bus, E.hhmm(b.from), E.hhmm(b.to)])]], ["Settings", [...settings(), ["Train times", $("ttsource").textContent]], [44, 60]]]);
   };
 
+  /* ---------- step 4 ---------- */
+  const RULES = { none: ["Timetable at station only", "Buses follow the timetable when leaving the metro station. Nobody holds them along the route."],
+    schedule: ["Hold to the timetable", "At a holding stop, an early bus waits until its planned time."],
+    headway: ["Hold by gap", "At a holding stop, a bus that is too close to the one ahead waits."],
+    simple: ["Win back part of delay", "At a holding stop, a late bus wins back only part of its delay, so it waits less often."] };
+  function clearBunching() { S.bunch = null; $("buout").replaceChildren(); $("buexport").disabled = true; }
+  $("checkbunch").onclick = () => {
+    $("checkbunch").disabled = true; $("buout").replaceChildren(h("p", { textContent: "Simulating\u2026" }));
+    setTimeout(() => {
+      try {
+        const t = S.table; if (!t) throw new Error("Make a timetable in step 3 first.");
+        const L = E.loop({ rows: t.best.rows, breaks: t.use.breaks, ready: t.best.gapCost.ready, nextTrain: t.best.gapCost.nextTrain, stopsKm: stopsOf(t.route).map((s) => s.km), km: t.route.km, travel: val("travel"), access: t.o.access, peak: t.o.peak, first: t.o.first, last: t.o.last, change: t.o.change, boardSec: val("boardsec"), alightSec: val("alightsec"), cv: val("variation") / 100, cvTrip: val("tripvariation") / 100 });
+        const b = E.bunching(L); S.bunch = { ...b, L, t }; showBunching(); $("buexport").disabled = false;
+      } catch (err) { S.bunch = null; $("buexport").disabled = true; say("buout", err); }
+      $("checkbunch").disabled = false;
+    }, 30);
+  };
+  document.querySelectorAll("#s4 .grid input").forEach((el) => el.addEventListener("change", () => { if ($("buout").childNodes.length) $("checkbunch").click(); }));
+  const stopNames = (B) => { const n = stopsOf(B.t.route).map((s) => s.name); return n.length ? n : [B.t.route.end.name]; };
+  const holdStops = (B) => { const c = B.results[B.pick].ctl, names = stopNames(B), n = names.length; return c.on.map((on, i) => (on ? { i, stop: i < n ? names[i] : names[2 * n - 2 - i], way: i < n - 1 ? "from metro" : i === n - 1 ? "far end" : "to metro", slack: c.slack[i] } : null)).filter(Boolean); };
+  function driverRule(c) {
+    if (c.rule === "schedule") return "If the bus is early, wait until the planned leaving time. If it is late, leave as soon as passengers are on.";
+    if (c.rule === "simple") return `Work out how many minutes late the bus arrived. Leave at the planned leaving time plus ${fmt(c.x, 1)} times that delay. If that time has already passed, leave at once.`;
+    if (c.rule === "headway") return `Compare the gap to the bus ahead with the planned gap. For each minute it is too short, wait ${fmt(c.x, 1)} minutes, plus the slack shown.`;
+    return "";
+  }
+  function showBunching() {
+    const B = S.bunch, R = B.results, base = R[0], best = R[B.pick], c = best.ctl, o = B.t.o, plan85 = Math.ceil(best.run85), slow = base.late >= 0.05 && plan85 + E.C.minTurn > o.cycle, bad = base.bunched >= 0.05, out = $("buout");
+    const now = `With the current timetable, ${fmt(100 * base.bunched)}% of bus arrivals at stops are bunched and ${fmt(100 * base.late)}% of trips leave the station more than 2 minutes late.`;
+    const advice = B.pick === 0 ? (bad ? "Holding buses along the route does not help here. The causes are a short round trip time or too few buses." : "Holding buses along the route is not needed. It would save passengers less than " + fmt(100 * E.C.minSaving, 0) + "% of their time.")
+      : `Best option: ${RULES[c.rule][0].toLowerCase()}. It brings bunching to ${fmt(100 * best.bunched)}% and saves ${fmt(base.score - best.score)} weighted minutes a passenger.`;
+    out.replaceChildren(h("h3", { textContent: "Result" }), h("p", { textContent: now }), h("p", null, h("b", { textContent: advice })));
+    if (slow) out.append(h("p", { textContent: `The timetable allows ${o.cycle} minutes for a round trip with layover. On 85% of trips the bus is back within ${plan85} minutes. Plan ${plan85} minutes of running time so that delays do not pass to the next trip.` }),
+      h("button", { textContent: `Remake timetable with ${plan85} min`, onclick: () => { $("run").value = plan85; $("maketable").click(); if (S.table) $("checkbunch").click(); else open(2); } }));
+    out.append(table([["Rule"], ["Bunched", "n"], ["Late starts", "n"], ["Wait at stops (min)", "n"], ["Wait for train (min)", "n"], ["Ride (min)", "n"], ["Score", "n"]], R.map((q) => [RULES[q.ctl.rule][0], fmt(100 * q.bunched) + "%", fmt(100 * q.late) + "%", fmt(q.waitStop), fmt(q.waitTrain), fmt(q.ride), fmt(q.score)]), { on: B.pick }),
+      h("p", { className: "note", textContent: `Averages of ${E.C.simDays} simulated days. Bunched means the gap is under ${fmt(100 * E.C.bunchShare, 0)}% of the planned gap. Score is ${E.C.waitWeight} times waiting plus riding, in minutes a passenger; lower is better. Waiting at stops assumes passengers arrive at random; those who know the timetable wait less.` }));
+    if (B.pick) out.append(h("h3", { textContent: "What drivers do" }), h("p", { textContent: driverRule(c) }), table([["Holding stop"], ["Direction"], ["Slack (min)", "n"]], holdStops(B).map((x) => [x.stop, x.way, fmt(x.slack)])));
+    out.append(h("h3", { textContent: "One simulated day" }), chart(B));
+  }
+  /* Time-distance chart: each line is one bus trip out and back; lines that touch are bunched buses. */
+  function chart(B) {
+    const NS = "http://www.w3.org/2000/svg", el = (t, p, x) => { const e = document.createElementNS(NS, t); for (const k in p) e.setAttribute(k, p[k]); if (x !== undefined) e.textContent = x; return e; };
+    const L = B.L, seeds = [...B.results[0].perDay].sort((a, b) => a[0] - b[0]), seed = seeds[Math.floor(seeds.length * 0.8)][1], list = B.pick ? [0, B.pick] : [0], W = 400, H = 170, x0 = 40, trips = L.trips, mid = Math.max(0, trips.findIndex((t) => t.depart >= E.C.peakHours[0][0] * 60)), from = trips[mid].depart, span = Math.min(240, Math.max(90, 6 * trips[Math.min(trips.length - 1, mid + 1)].gap)), to = from + span, km = [0, ...L.km, 2 * B.t.route.km], end = km[km.length - 1];
+    const X = (t) => x0 + ((t - from) / span) * (W - x0 - 6), Y = (d) => H - 24 - (d / end) * (H - 44), box = h("div"), pts = (v) => v.map((q) => q.map((z) => z.toFixed(1)).join()).join(" ");
+    list.forEach((r) => {
+      const q = B.results[r], days = E.runDay(L, q.ctl, E.noiseFor(L, seed)), svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", width: "100%", "aria-label": `${RULES[q.ctl.rule][0]}: bus positions over time` }), id = "clip" + r, defs = el("defs", {}), cp = el("clipPath", { id });
+      cp.append(el("rect", { x: x0, y: 14, width: W - x0 - 6, height: H - 38 })); defs.append(cp); svg.append(defs, el("text", { x: x0, y: 10, "font-size": 11, "font-weight": 600, fill: "#222" }, RULES[q.ctl.rule][0]));
+      for (let t = Math.ceil(from / 30) * 30; t <= to; t += 30) svg.append(el("line", { x1: X(t), x2: X(t), y1: 14, y2: H - 24, stroke: "#e3e3e3" }), el("text", { x: X(t), y: H - 12, "font-size": 10, "text-anchor": "middle", fill: "#5c5c5c" }, E.hhmm(t)));
+      [[0, "Metro"], [end / 2, "Far end"], [end, "Metro"]].forEach(([d, n]) => svg.append(el("line", { x1: x0, x2: W - 6, y1: Y(d), y2: Y(d), stroke: "#c8c8c8" }), el("text", { x: x0 - 3, y: Y(d) + 3, "font-size": 10, "text-anchor": "end", fill: "#5c5c5c" }, n)));
+      const g = el("g", { "clip-path": `url(#${id})`, fill: "none" });
+      days.forEach((d) => { if (d.end < from || d.dep[0] > to) return; const p = []; d.arr.forEach((a, i) => { if (i) p.push([X(a), Y(km[i])]); p.push([X(d.dep[i]), Y(km[i])]); }); p.push([X(d.end), Y(end)]); g.append(el("polyline", { points: pts([...d.plan, d.planEnd].map((t, i) => [X(t), Y(km[i])])), stroke: "#a0a0a0", "stroke-width": 1, "stroke-dasharray": "3 3" }), el("polyline", { points: pts(p), stroke: "#1f5fb4", "stroke-width": 2 })); });
+      svg.append(g, el("text", { x: (W + x0) / 2, y: H - 1, "font-size": 10, "text-anchor": "middle", fill: "#5c5c5c" }, "Time of day. Blue: actual buses. Grey dashes: plan.")); box.append(svg);
+    });
+    return box;
+  }
+  $("buexport").onclick = () => {
+    const B = S.bunch, best = B.results[B.pick], names = stopNames(B), n = names.length, label = (i) => (i < n ? names[i] : names[2 * n - 2 - i]) + (i < n - 1 ? " (from metro)" : i > n - 1 ? " (to metro)" : ""), hold = holdStops(B);
+    // planned times: the same day with no traffic variation and every bus free on time
+    const calm = E.runDay({ ...B.L, minTurn: -1e6, trips: B.L.trips.map((t, k) => ({ ...t, bus: k })) }, best.ctl, (q, i, mean) => mean);
+    save(`Bunching_${B.t.station.name.replace(/\W+/g, "_")}.xlsx`, [
+      ["Comparison", B.results.map((q, i) => ({ Rule: RULES[q.ctl.rule][0], Best: i === B.pick ? "Yes" : "", "Bunched arrivals (%)": +(100 * q.bunched).toFixed(2), "Late starts (%)": +(100 * q.late).toFixed(2), "Gap variation (CV)": +q.cv.toFixed(3), "Wait at stops (min)": +q.waitStop.toFixed(2), "Wait, train to feeder (min)": +q.waitBus.toFixed(2), "Wait, feeder to train (min)": +q.waitTrain.toFixed(2), "Ride (min)": +q.ride.toFixed(2), "Holding a trip (min)": +q.hold.toFixed(2), "Average round trip (min)": +q.run.toFixed(1), "85% of round trips within (min)": +q.run85.toFixed(1), "Score (min a passenger)": +q.score.toFixed(2), "Holding every N stops": q.ctl.N || "", "Control strength": q.ctl.x || "", "Slack (min)": +Math.max(...q.ctl.slack).toFixed(2) }))],
+      ["Holding stops", hold.length ? hold.map((x) => ({ Stop: x.stop, Direction: x.way, "Slack (min)": +x.slack.toFixed(2), "Driver rule": driverRule(best.ctl) })) : [["Holding along the route is not recommended"]]],
+      ["Planned leaving times", B.L.trips.map((t, k) => { const q = calm[k], o = { Trip: k + 1, Bus: t.bus, [B.t.station.name + " Metro"]: E.hhmm(t.depart) }; B.L.stops.forEach((_, i) => { if (!hold.length || best.ctl.on[i]) o[label(i)] = E.hhmm(q.dep[i + 1]); }); o["Back at metro"] = E.hhmm(q.end); return o; })],
+      ["Settings", [...settings(), ["Random variation of one link, sigma (min)", +B.sigma.toFixed(3)], ["Demand parameter, beta", +B.beta.toFixed(5)], ["Simulated days", E.C.simDays]], [44, 60]]]);
+  };
+
   /* ---------- tabs ---------- */
-  const tabs = [1, 2, 3, 4].map((i) => $("t" + i));
-  const open = (i) => tabs.forEach((t, j) => { t.setAttribute("aria-selected", i === j); t.tabIndex = i === j ? 0 : -1; $("s" + (j + 1)).hidden = i !== j; $("source").hidden = i === 3; $("panel").scrollTop = 0; });
+  const tabs = [1, 2, 3, 4, 5].map((i) => $("t" + i));
+  const open = (i) => tabs.forEach((t, j) => { t.setAttribute("aria-selected", i === j); t.tabIndex = i === j ? 0 : -1; $("s" + (j + 1)).hidden = i !== j; $("source").hidden = i === 4; $("panel").scrollTop = 0; });
   tabs.forEach((t, i) => { t.onclick = () => open(i); t.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = (i + d + tabs.length) % tabs.length; open(n); tabs[n].focus(); } }; });
   open(0); showTrains(); usePotential(); window.AppState = S;
 })();

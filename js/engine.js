@@ -4,7 +4,7 @@
 (function (root) {
   "use strict";
   // Values from settings.js, or these if it is missing (tests.html always uses these)
-  const C = Object.assign({ peakHours: [[8, 11], [17, 20]], peakFactor: 2, unservedPenalty: 60, heatRadiusKm: 1, maxRouteEnds: 8, stopGapKm: 0.35, firstBusWithin: 10 }, root.SETTINGS);
+  const C = Object.assign({ peakHours: [[8, 11], [17, 20]], peakFactor: 2, unservedPenalty: 60, heatRadiusKm: 1, maxRouteEnds: 8, stopGapKm: 0.35, firstBusWithin: 10, waitWeight: 2, minTurn: 1, bunchShare: 0.25, simDays: 300, minSaving: 0.02 }, root.SETTINGS);
   const KX = 111.32 * Math.cos((10.03 * Math.PI) / 180), KY = 110.6;
   const dist = (a, b) => Math.hypot((a[0] - b[0]) * KY, (a[1] - b[1]) * KX); // points are [lat, lon]
 
@@ -294,12 +294,14 @@
     if (o.charge && o.fleet < 2) throw new Error("Charging during service needs at least 2 buses.");
     const minGap = (t) => Math.max(1, Math.ceil(o.cycle / busesAt(t)));
     const maxGap = Math.max(o.maxGap, ...[o.first, o.charge ? o.charge.from : o.first].map(minGap));
+    // running totals by minute, so the cost of any gap is a simple difference
+    const top = Math.ceil(o.last) + 1, cn = new Float64Array(top + 1), cs = new Float64Array(top + 1), ca = new Float64Array(top + 1), wt = new Map();
+    for (let t = 0, i = 0, n = 0, s = 0, a = 0; t <= top; t++) { for (; i < ready.length && ready[i].r <= t; i++) { n += ready[i].w; s += ready[i].w * ready[i].r; } if (t >= o.first) a += (o.access * Lv(t)) / M; cn[t] = n; cs[t] = s; ca[t] = a; }
+    const trainWait = (t) => { if (!wt.has(t)) wt.set(t, nextTrain(t + o.run + o.change)); return wt.get(t); };
     // cost of the passengers who board the bus leaving at t when the previous bus left at u
     const gapCost = (u, t) => {
-      let c = 0, n = 0;
-      for (const q of ready) if (q.r > u && q.r <= t) { c += q.w * (t - q.r); n += q.w; }
-      let acc = 0; for (let x = Math.floor(u) + 1; x <= t; x++) acc += (o.access * Lv(x)) / M;
-      return { egress: c, egressN: n, access: acc * nextTrain(t + o.run + o.change), accessN: acc, total: c + acc * nextTrain(t + o.run + o.change) };
+      const n = cn[t] - cn[u], c = t * n - (cs[t] - cs[u]), acc = ca[t] - ca[u], a = acc * trainWait(t);
+      return { egress: c, egressN: n, access: a, accessN: acc, total: c + a };
     };
     gapCost.nextTrain = nextTrain;
     const T = []; for (let t = o.first; t <= o.last; t++) T.push(t);
@@ -314,18 +316,47 @@
     for (const t of T) if (t >= lastReady && f.has(t) && (end === null || f.get(t) < f.get(end))) end = t;
     if (end === null) throw new Error("No feasible timetable. Add a bus, or allow a longer gap between buses.");
     const dep = []; for (let t = end; t !== null; t = from.get(t)) dep.unshift(t);
-    return { ...assess(dep, o, gapCost, trains), minGap: minGap(o.first), maxGap, gapCost, trains };
+    gapCost.ready = ready;
+    // The search above ignores bus capacity. If riders would be left behind, adjust the departures with capacity included.
+    const cap = o.seats || Infinity, full = (d) => { const b = boardRiders(ready, d, cap); let c = b.wait + 60 * b.unserved + d.length * o.tripCost; d.forEach((t, i) => { c += gapCost(i ? d[i - 1] : o.first - 1, t).access; }); return c; };
+    const allowed = (d) => d[0] >= o.first && d[0] - o.first <= FIRST_SLACK && d[d.length - 1] >= lastReady && d[d.length - 1] <= o.last && d.every((t, i) => !i || (t - d[i - 1] >= minGap(d[i - 1]) && t - d[i - 1] <= maxGap));
+    let plan = dep, adjusted = false;
+    if (boardRiders(ready, dep, cap).queued.some((q) => q > 0.5)) { plan = improve(dep, full, allowed, o); adjusted = true; }
+    return { ...assess(plan, o, gapCost, trains), minGap: minGap(o.first), maxGap, gapCost, trains, adjusted };
+  }
+
+  /* Dou et al. (2017), equations 4 to 9: riders board in order of arrival, up to the bus capacity; the rest wait for the next bus.
+     groups: [{ r: minute they reach the bus stop, w: number of riders }] in time order */
+  function boardRiders(groups, dep, cap) {
+    const left = groups.map((g) => g.w), load = [], waits = [], queued = [];
+    for (const d of dep) {
+      let v = 0, c = 0, q = 0;
+      for (let i = 0; i < groups.length && groups[i].r <= d; i++) { const n = Math.min(left[i], cap - v); if (n > 0) { left[i] -= n; v += n; c += n * (d - groups[i].r); } q += left[i]; }
+      load.push(v); waits.push(c); queued.push(q);
+    }
+    return { load, waits, queued, wait: waits.reduce((a, b) => a + b, 0), unserved: left.reduce((a, b) => a + b, 0) };
+  }
+  /* Local search: move, add or remove one departure at a time while the cost falls. */
+  function improve(dep, cost, allowed, o) {
+    let best = dep.slice(), z = cost(best);
+    for (let round = 0, better = true; better && round < 25; round++) {
+      better = false; const take = (d) => { if (!allowed(d)) return; const c = cost(d); if (c < z - 1e-6) { z = c; best = d; better = true; } };
+      for (let i = 0; i < best.length; i++) { for (let s = -6; s <= 6; s++) if (s) { const d = best.slice(); d[i] += s; take(d); } take(best.filter((_, j) => j !== i)); }
+      for (let t = o.first; t <= o.last; t++) take([...best, t].sort((a, b) => a - b));
+    }
+    return best;
   }
 
   function assess(dep, o, gapCost, trains) {
+    const B = boardRiders(gapCost.ready, dep, o.seats || Infinity);
     let eg = 0, egN = 0, ac = 0, acN = 0, peakLoad = 0, prev = o.first - 1; const rows = [];
-    for (const t of dep) {
-      const g = gapCost(prev, t); eg += g.egress; egN += g.egressN; ac += g.access; acN += g.accessN; peakLoad = Math.max(peakLoad, g.egressN, g.accessN);
+    dep.forEach((t, i) => {
+      const g = gapCost(prev, t), on = B.load[i], w = B.waits[i]; eg += w; egN += on; ac += g.access; acN += g.accessN; peakLoad = Math.max(peakLoad, on, g.accessN);
       const met = trains.filter((q) => q + o.change > prev && q + o.change <= t);
-      rows.push({ depart: t, gap: prev < o.first ? null : t - prev, trainsMet: met, lastTrain: met.length ? met[met.length - 1] : null, wait: g.egressN ? g.egress / g.egressN : null, load: g.egressN, back: t + o.run });
+      rows.push({ depart: t, gap: prev < o.first ? null : t - prev, trainsMet: met, lastTrain: met.length ? met[met.length - 1] : null, wait: on > 1e-9 ? w / on : null, load: on, left: B.queued[i], back: t + o.run });
       rows[rows.length - 1].trainWait = gapCost.nextTrain(t + o.run + o.change); prev = t;
-    }
-    return { rows, trips: dep.length, waitToBus: egN ? eg / egN : 0, waitToTrain: acN ? ac / acN : 0, avgWait: egN + acN ? (eg + ac) / (egN + acN) : 0, peakLoad };
+    });
+    return { rows, leftBehind: Math.max(0, ...B.queued), unserved: B.unserved, trips: dep.length, waitToBus: egN ? eg / egN : 0, waitToTrain: acN ? ac / acN : 0, avgWait: egN + acN ? (eg + ac) / (egN + acN) : 0, peakLoad };
   }
   /* Same number of buses a day at equal gaps: the fair "before" case. */
   function evenTimetable(res, o) {
@@ -346,6 +377,96 @@
     return { breaks, late, uncharged: bus.filter((b) => !b.charged).map((b) => b.id) };
   }
 
+  /* ---------- step 4: bus bunching ---------- */
+  /* Notation follows Xuan, Argote & Daganzo (2011), Transportation Research Part B 45, 1831-1845.
+     e = minutes a bus is behind its planned arrival, h = gap to the bus ahead, H = planned gap, d = slack,
+     beta = extra stop time caused by each extra minute of gap, sigma = random variation of one link. */
+
+  /* Kernel of each rule, eqs 5, 6, 7 and 15: e(next stop) = f0 e(this bus) + f1 e(bus ahead) + noise */
+  const kernel = (rule, x, beta) => ({ none: [1 + beta, -beta], schedule: [0, 0], headway: [1 - x, x], simple: [x, 0] })[rule];
+  /* Spread of lateness, gaps and holding after many stops, eqs 11, 13 and 14 (sums over j self-convolutions). */
+  function spread(rule, x, beta, sigma, stops = 300) {
+    const [f0, f1] = kernel(rule, x, beta); let k = [1], e2 = 0, h2 = 0, d2 = 0; const at = (a, i) => a[i] || 0;
+    for (let j = 0; j < stops; j++) {
+      const n = Array.from({ length: k.length + 1 }, (_, i) => f0 * at(k, i) + f1 * at(k, i - 1));
+      for (let i = 0; i <= k.length; i++) { e2 += at(k, i) ** 2; h2 += (at(k, i) - at(k, i - 1)) ** 2; d2 += ((1 + beta) * at(k, i) - beta * at(k, i - 1) - at(n, i)) ** 2; }
+      k = n; if (f1 === 0 && Math.abs(k[0]) < 1e-9) break;
+    }
+    return { late: sigma * Math.sqrt(e2), gap: sigma * Math.sqrt(h2), hold: sigma * Math.sqrt(d2) };
+  }
+  /* Smallest slack that keeps the spread of lateness at or below se, eqs 15g and 15h. */
+  function simpleControl(se, beta, sigma) { const f0 = Math.sqrt(1 - (sigma / se) ** 2); return { f0, slack: 3 * se * Math.sqrt((1 + beta - f0) ** 2 + beta ** 2) }; }
+
+  /* One day. L.stops[i]: { link: minutes from the previous point, board: riders per minute at time t, alight: share of riders getting off }
+     ctl: { rule, x, on: [true if buses can be held at stop i], slack: [minutes] }; noise(n, i, mean) gives the actual link time. */
+  function runDay(L, ctl, noise) {
+    const S = L.stops.length, days = [], back = {}; let before = null, planBefore = null;
+    for (let n = 0; n < L.trips.length; n++) {
+      const T = L.trips[n], prevBus = back[T.bus];
+      let dep = T.depart; if (prevBus !== undefined) dep = Math.max(dep, prevBus + L.minTurn + (T.charge || 0)); if (before) dep = Math.max(dep, before.dep[0]);
+      const riders = L.riders(before ? before.dep[0] : T.depart - T.gap, dep), plannedRiders = L.riders(T.depart - T.gap, T.depart);
+      const day = { arr: [dep], dep: [dep], hold: [0], gap: [before ? dep - before.dep[0] : T.gap], riders, boarded: [0] }, plan = [T.depart]; let p = T.depart, a = dep;
+      for (let i = 0; i < S; i++) {
+        const s = L.stops[i]; a = day.dep[i] + noise(n, i, s.link); p += s.link; if (before) a = Math.max(a, before.arr[i + 1]); plan.push(p);
+        const rate = s.board(p), beta = rate * L.boardTime, H = T.gap, h = before ? a - before.arr[i + 1] : H, e = a - p, eb = before ? before.arr[i + 1] - planBefore[i + 1] : e;
+        let D = 0; const d = ctl.on[i] ? ctl.slack[i] : 0;
+        if (ctl.on[i]) { if (ctl.rule === "headway") D = d - (ctl.x + beta) * (h - H); else D = d - ((1 + beta - (ctl.rule === "simple" ? ctl.x : 0)) * e - beta * eb); D = Math.max(0, D); }
+        day.arr.push(a); day.hold.push(D); day.gap.push(h); day.boarded.push(rate * h); day.dep.push(a + beta * h + riders * s.alight * L.alightTime + D);
+        p += beta * H + plannedRiders * s.alight * L.alightTime + d;
+      }
+      day.end = day.dep[S] + noise(n, S, L.lastLink); if (before) day.end = Math.max(day.end, before.end); day.planEnd = p + L.lastLink; day.plan = plan; back[T.bus] = day.end; days.push(day); before = day; planBefore = plan;
+    }
+    return days;
+  }
+
+  /* Average results over many simulated days. */
+  function measure(L, ctl, seeds) {
+    const m = { bunched: 0, seen: 0, late: 0, trips: 0, wStop: 0, nStop: 0, wBus: 0, nBus: 0, wTrain: 0, ride: 0, g1: 0, g2: 0, hold: 0 }, runs = [], perDay = [];
+    for (const seed of seeds) {
+      const D = runDay(L, ctl, noiseFor(L, seed)); let b = 0, c = 0;
+      D.forEach((q, n) => {
+        const T = L.trips[n]; m.trips++; if (q.dep[0] - T.depart > 2) m.late++; runs.push(q.end - q.dep[0]); q.hold.forEach((x) => (m.hold += x));
+        L.groups(n ? D[n - 1].dep[0] : T.depart - T.gap, q.dep[0], (r, w) => { m.wBus += w * (q.dep[0] - r); m.nBus += w; });
+        let on = 0; L.stops.forEach((s, i) => { const k = i + 1, w = q.boarded[k]; m.wStop += (w * q.gap[k]) / 2; m.nStop += w; m.ride += w * (q.end - q.arr[k]) + q.riders * s.alight * (q.arr[k] - q.dep[0]); on += w; if (n) { c++; m.g1 += q.gap[k] / T.gap; m.g2 += (q.gap[k] / T.gap) ** 2; if (q.gap[k] < C.bunchShare * T.gap) b++; } });
+        m.wTrain += on * L.trainWait(q.end);
+      });
+      m.bunched += b; m.seen += c; perDay.push([c ? b / c : 0, seed]);
+    }
+    runs.sort((a, b) => a - b); const pct = (p) => runs[Math.min(runs.length - 1, Math.floor(p * runs.length))], pax = m.nStop + m.nBus, g = m.seen ? m.g1 / m.seen : 1;
+    return { bunched: m.seen ? m.bunched / m.seen : 0, late: m.late / m.trips, waitStop: m.nStop ? m.wStop / m.nStop : 0, waitBus: m.nBus ? m.wBus / m.nBus : 0, waitTrain: m.nStop ? m.wTrain / m.nStop : 0, ride: pax ? m.ride / pax : 0,
+      cv: m.seen ? Math.sqrt(Math.max(0, m.g2 / m.seen - g * g)) / g : 0, hold: m.hold / m.trips, run: runs.reduce((a, b) => a + b, 0) / runs.length, run85: pct(0.85), score: pax ? (C.waitWeight * (m.wStop + m.wBus + m.wTrain) + m.ride) / pax : 0, perDay };
+  }
+  const gauss = (r) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+  /* Log-normal link times, as in Shen et al. (2024). cvTrip is an addition to the papers: a jam that slows a whole trip.
+     The same seed gives the same traffic to every rule, so the comparison is fair. */
+  function noiseFor(L, seed) { const r = rng(seed * 7919 + 13), s = Math.sqrt(Math.log(1 + L.cv * L.cv)), W = L.stops.length + 1, z = Array.from({ length: L.trips.length * W }, () => gauss(r)); const q = Math.sqrt(Math.log(1 + (L.cvTrip || 0) ** 2)), trip = L.trips.map(() => Math.exp(q * gauss(r) - (q * q) / 2)); return (n, i, mean) => mean * trip[n] * Math.exp(s * z[n * W + i] - (s * s) / 2); }
+
+  /* Build the route loop from a timetable. o: rows, breaks, ready (metro riders), stopsKm, km, travel (average round trip, minutes),
+     access, peak, first, last, change, nextTrain, boardSec, alightSec, cv */
+  function loop(o) {
+    const out = o.stopsKm.length ? o.stopsKm : [o.km], m = out.length, at = [...out, ...out.slice(0, -1).reverse().map((k) => 2 * o.km - k)], S = at.length, nBack = m;
+    let M = 0; for (let t = o.first; t < o.last; t++) M += level(t, o.peak);
+    const riders = (u, t) => { let n = 0; for (const q of o.ready) if (q.r > u && q.r <= t) n += q.w; return n; }, daily = o.ready.reduce((a, q) => a + q.w, 0);
+    const dwell = (o.access * o.boardSec + daily * o.alightSec) / 60 / Math.max(1, o.rows.length), drive = o.travel - dwell; if (drive <= 0) throw new Error("The round trip time is too short for this many passengers.");
+    const link = (i) => (drive * (at[i] - (i ? at[i - 1] : 0))) / (2 * o.km), gap0 = o.rows.length > 1 ? o.rows[1].depart - o.rows[0].depart : 30, last = {};
+    const trips = o.rows.map((r, i) => { const b = o.breaks.find((x) => x.bus === r.bus && x.to <= r.depart && (last[r.bus] === undefined || last[r.bus] < x.from)); last[r.bus] = r.depart; return { depart: r.depart, bus: r.bus, gap: i ? r.depart - o.rows[i - 1].depart : gap0, charge: b ? b.to - b.from : 0 }; });
+    return { trips, km: at, stops: at.map((_, i) => ({ link: link(i), board: i >= m - 1 ? (t) => (o.access * level(t, o.peak)) / M / nBack : () => 0, alight: i < m ? 1 / m : 0 })), lastLink: (drive * (2 * o.km - at[S - 1])) / (2 * o.km), far: m - 1,
+      riders, groups: (u, t, f) => { for (const q of o.ready) if (q.r > u && q.r <= t) f(q.r, q.w); }, trainWait: (t) => o.nextTrain(t + o.change), boardTime: o.boardSec / 60, alightTime: o.alightSec / 60, minTurn: C.minTurn, cv: o.cv, cvTrip: o.cvTrip || 0, beta: ((o.access / M / nBack) * o.boardSec) / 60 };
+  }
+
+  /* Try each rule with different slack, strength and spacing of holding stops; keep the best of each on test days, then judge them on new days. */
+  function bunching(L) {
+    const S = L.stops.length, sigma = (L.cv * L.stops.reduce((a, s) => a + s.link, 0)) / S, seeds = (from, n) => Array.from({ length: n }, (_, i) => from + i), test = seeds(1, 40), fresh = seeds(100001, C.simDays);
+    const make = (rule, x, N, z) => { const b = N * L.beta, s = sigma * Math.sqrt(N + N * (N - 1) * L.beta), slack = z * spread(rule, x, b, s, 120).hold; return { rule, x, N, z, on: L.stops.map((_, i) => (i + 1) % N === 0), slack: L.stops.map((_, i) => ((i + 1) % N === 0 ? slack : 0)) }; };
+    const none = { rule: "none", x: 0, N: 0, z: 0, on: L.stops.map(() => false), slack: L.stops.map(() => 0) }, every = [...new Set([1, 2, 3, L.far + 1])].filter((n) => n >= 1 && n <= S), out = [{ ctl: none, ...measure(L, none, fresh) }];
+    for (const [rule, xs] of [["schedule", [0]], ["headway", [0.2, 0.5]], ["simple", [0.3, 0.6, 0.8]]]) {
+      let best = null; for (const x of xs) for (const N of every) for (const z of [0, 0.5, 1, 2, 3]) { const c = make(rule, x, N, z), v = measure(L, c, test).score; if (!best || v < best.v - 1e-9) best = { v, c }; }
+      out.push({ ctl: best.c, ...measure(L, best.c, fresh) });
+    }
+    let pick = 0; out.forEach((q, i) => { if (i && q.score < out[0].score * (1 - C.minSaving) && q.score < out[pick].score) pick = i; }); // holding must be worth the trouble
+    return { results: out, pick, sigma, beta: L.beta };
+  }
+
   const hhmm = (t) => { if (t === null || t === undefined) return ""; t = Math.round(t); return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
-  root.Engine = { C, dist, Network, resample, overlap, cover, kShortest, norm, similarity, Gazetteer, readPoint, clock, legsFromRows, demandNodes, density, serve, objective, exhaustive, genetic, planRoutes, stopsAlong, timetable, evenTimetable, assignBuses, hhmm, level, choose };
+  root.Engine = { C, dist, Network, resample, overlap, cover, kShortest, norm, similarity, Gazetteer, readPoint, clock, legsFromRows, demandNodes, density, serve, objective, exhaustive, genetic, planRoutes, stopsAlong, timetable, evenTimetable, assignBuses, boardRiders, spread, simpleControl, runDay, measure, noiseFor, loop, bunching, rng, gauss, hhmm, level, choose };
 })(typeof window !== "undefined" ? window : globalThis);

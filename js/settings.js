@@ -10,7 +10,7 @@ window.SETTINGS = {
     demwalk: 800,      /* Step 1: people closer than this to a station are assumed to walk (metres) */
 
     k: 3,              /* Step 2: how many shortest paths to each destination */
-    maxroutes: 4,      /* Step 2: most routes to select */
+    maxroutes: 3,      /* Step 2: number of routes */
     minkm: 1.5,        /* Step 2: shortest route allowed (km) */
     maxkm: 10,         /* Step 2: longest route allowed (km) */
     walk: 500,         /* Step 2: how far people walk to a feeder stop (metres) */
@@ -25,7 +25,12 @@ window.SETTINGS = {
     egress: 330,       /* Step 3: passengers a day from metro to feeder */
     access: 330,       /* Step 3: passengers a day from feeder to metro */
     tripcost: 60,      /* Step 3: a trip runs only if it saves this much waiting (passenger-minutes) */
-    charge: 50         /* Step 3: charging break for each bus (minutes, 0 for none) */
+    charge: 50,        /* Step 3: charging break for each bus (minutes, 0 for none) */
+
+    variation: 25,     /* Step 4: random traffic variation between two stops (% of the time) */
+    tripvariation: 15, /* Step 4: variation of a whole trip, such as a traffic jam (% of the time) */
+    boardsec: 3,       /* Step 4: seconds for one passenger to get on */
+    alightsec: 1.5     /* Step 4: seconds for one passenger to get off */
   },
 
   /* Values used inside the calculations */
@@ -35,5 +40,10 @@ window.SETTINGS = {
   heatRadiusKm: 1,                  /* heatmap: larger is smoother */
   maxRouteEnds: 8,                  /* most destinations tried for one station */
   stopGapKm: 0.35,                  /* least distance between two feeder stops (km) */
-  firstBusWithin: 10                /* first bus leaves within this many minutes of the start of service */
+  firstBusWithin: 10,               /* first bus leaves within this many minutes of the start of service */
+  waitWeight: 2,                    /* one minute of waiting feels like this many minutes of riding */
+  minTurn: 1,                       /* least time a bus needs at the station between two trips (minutes) */
+  bunchShare: 0.25,                 /* buses are "bunched" when the gap is below this share of the planned gap */
+  minSaving: 0.02,                  /* advise holding only if it saves at least this share of passenger time */
+  simDays: 300                      /* simulated days; more is slower but steadier */
 };
