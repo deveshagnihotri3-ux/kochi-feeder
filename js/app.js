@@ -27,21 +27,42 @@
   map.attributionControl.addAttribution("KMRL GTFS, Jungle Bus, WorldPop, Open Data Kerala");
   map.createPane("heat").style.zIndex = 350;
   const HEAT = [[255, 255, 178], [254, 204, 92], [253, 141, 60], [240, 59, 32], [189, 0, 38]];
-  const line = L.layerGroup().addTo(map), heat = L.layerGroup().addTo(map), areas = L.layerGroup().addTo(map), old = L.layerGroup(), bus = L.layerGroup(), routes = L.layerGroup().addTo(map);
+  const line = L.layerGroup().addTo(map), heat = L.layerGroup().addTo(map), areas = L.layerGroup().addTo(map), old = L.layerGroup(), bus = L.layerGroup(), jetty = L.layerGroup(), water = L.layerGroup().addTo(map), routes = L.layerGroup().addTo(map);
   L.polyline(KD.metroline, { color: "#fff", weight: 7, interactive: false }).addTo(line);
   L.polyline(KD.metroline, { color: "#1c1c1c", weight: 3.5, interactive: false }).addTo(line);
   stations.forEach((s) => L.circleMarker([s.lat, s.lon], { radius: 4.5, color: "#1c1c1c", weight: 2, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(s.name).on("click", () => { if (!placing) { $("station").value = s.id; } }).addTo(line));
   KD.feeders.forEach((f) => L.polyline(f.line, { color: "#1f5fb4", weight: 3, dashArray: "7 5" }).bindTooltip(f.route + " (approximate)").addTo(old));
-  KD.busstops.forEach((b) => L.circleMarker([b[1], b[2]], { radius: 2, stroke: false, fillColor: "#444", fillOpacity: 0.7 }).bindTooltip(b[0]).addTo(bus));
-  L.control.layers({ "OpenStreetMap": osm, "No background": L.layerGroup() }, { "Demand heatmap": heat, "Demand areas": areas, "Selected feeder routes": routes, "Current KMRL feeders": old, "City bus stops": bus, "Kochi Metro": line }, { collapsed: true }).addTo(map);
+  // boat jetties are in the stop list too, but get their own layer and symbol
+  const SIGN = { // own drawings: a boat for Water Metro, an anchor for other jetties
+    water: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#0a63b0" stroke="#fff" stroke-width="2"/><path d="M7 8.2h8.2l2 3.3H7z" fill="#fff"/><path d="M5 12.6h14l-2.3 3.4H7z" fill="#fff"/><path d="M5.5 18.2q1.6-1.3 3.2 0t3.3 0 3.3 0 3.2 0" fill="none" stroke="#fff" stroke-width="1.3"/></svg>',
+    jetty: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff" stroke="#0b5d66" stroke-width="2"/><path d="M12 8.6v9M8.8 11h6.4M6.6 13.6c.5 2.7 2.6 4.2 5.4 4.2s4.9-1.5 5.4-4.2" fill="none" stroke="#0b5d66" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="6.9" r="1.7" fill="none" stroke="#0b5d66" stroke-width="1.6"/></svg>' };
+  const sign = (kind, size) => L.divIcon({ className: "sign", html: SIGN[kind], iconSize: [size, size] }), byBoat = new Set(KD.water.jetties.map((j) => j.join()));
+  KD.water.metro.forEach(([n, a, b, sure]) => L.marker([a, b], { icon: sign("water", 24), zIndexOffset: 1000, keyboard: false, bubblingMouseEvents: true }).bindTooltip(`${n} Water Metro${sure ? "" : " (check if open)"}`).addTo(water));
+  KD.water.jetties.forEach(([n, a, b]) => L.marker([a, b], { icon: sign("jetty", 19), keyboard: false, bubblingMouseEvents: true }).bindTooltip(`${n} (boat jetty)`).addTo(jetty));
+  KD.busstops.filter((b) => !byBoat.has(b.join())).forEach((b) => L.circleMarker([b[1], b[2]], { radius: 2, stroke: false, fillColor: "#444", fillOpacity: 0.7 }).bindTooltip(b[0]).addTo(bus));
+  L.control.layers({ "OpenStreetMap": osm, "No background": L.layerGroup() }, null, { collapsed: true }).addTo(map);
   L.control.scale({ imperial: false, position: "bottomleft" }).addTo(map);
   const north = L.control({ position: "topleft" }); north.onAdd = () => h("div", { className: "north" }, "N", h("br"), "\u2191"); north.addTo(map);
-  const legend = L.control({ position: "bottomright" }); legend.onAdd = () => (legend.box = h("div", { className: "legend" })); legend.addTo(map);
+  /* Legend: each line has a tick box that shows or hides that layer. */
+  const legend = L.control({ position: "bottomright" });
+  legend.onAdd = () => { const list = h("div"), box = h("details", { className: "legend", open: innerWidth > 800 }, h("summary", { textContent: "Legend" }), list); legend.list = list; L.DomEvent.disableClickPropagation(box); L.DomEvent.disableScrollPropagation(box); return box; };
+  legend.addTo(map);
+  const swatch = (css, cls) => h("i", { className: cls || "", style: css }), LAYERS = [
+    [heat, "Demand, low to high", () => swatch("background:linear-gradient(90deg,#ffffb2,#fd8d3c,#bd0026)")],
+    [areas, "Demand area, size = demand", () => swatch("background:#3b1f5b", "dot")],
+    [routes, "Selected feeder routes", () => swatch("background:linear-gradient(90deg,#c22f2f 33%,#1f5fb4 33% 66%,#7a3fa0 66%)", "bar")],
+    [line, "Kochi Metro", () => swatch("background:#1c1c1c", "bar")],
+    [water, "Water Metro", () => h("i", { className: "sign", innerHTML: SIGN.water })],
+    [jetty, "Boat jetties", () => h("i", { className: "sign", innerHTML: SIGN.jetty })],
+    [bus, "City bus stops", () => swatch("background:#444", "stop")],
+    [old, "Current KMRL feeders", () => swatch("background:repeating-linear-gradient(90deg,#1f5fb4 0 7px,transparent 7px 11px)", "bar")]];
   function drawLegend(sel) {
-    const item = (c, t, dot) => h("div", null, h("i", { className: dot ? "dot" : "", style: "background:" + c }), t);
-    legend.box.replaceChildren(h("b", { textContent: S.source === "potential" ? "Potential demand (estimate)" : S.source === "sample" ? "Made-up demand" : "Survey demand" }),
-      h("div", null, h("i", { style: "background:linear-gradient(90deg,#ffffb2,#fd8d3c,#bd0026);width:70px" }), "low to high"), item("#3b1f5b", "Demand area, size = demand", true), item("#1c1c1c", "Kochi Metro"),
-      ...(sel || []).map((c, i) => item(ROUTE_COLOURS[i], `Route ${i + 1} to ${c.end.name}`)));
+    legend.list.replaceChildren(h("b", { textContent: S.source === "potential" ? "Potential demand (estimate)" : S.source === "sample" ? "Made-up demand" : "Survey demand" }),
+      ...LAYERS.flatMap(([layer, name, mark]) => {
+        if (layer === routes && !sel) return [];
+        const tick = h("input", { type: "checkbox", checked: map.hasLayer(layer), onchange: () => (tick.checked ? layer.addTo(map) : map.removeLayer(layer)) });
+        return [h("label", null, tick, mark(), name), ...(layer === routes ? sel.map((c, i) => h("div", { className: "sub" }, swatch("background:" + ROUTE_COLOURS[i], "bar"), `Route ${i + 1} to ${c.end.name}`)) : [])];
+      }));
   }
 
   let placing = null;
