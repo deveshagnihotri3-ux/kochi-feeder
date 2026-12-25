@@ -27,6 +27,8 @@ nav a:hover { background: var(--light); }
 nav a[aria-current] { border-bottom-color: var(--accent); }
 .banner img { width: 100%; height: clamp(200px, 25vw, 380px); object-fit: cover; object-position: 50% 36%; }
 
+.plain { min-height: 46vh; padding-top: 38px; padding-bottom: 60px; } /* data record page */
+
 /* main column and side column */
 .page { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 60px; padding-top: 38px; padding-bottom: 60px; }
 h1 { font-size: 36px; line-height: 1.2; font-weight: 400; color: var(--deep); margin: 0 0 14px; }
