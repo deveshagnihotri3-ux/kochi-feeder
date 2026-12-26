@@ -276,6 +276,25 @@
     return { usable, cands, results, src };
   }
 
+  /* How many routes one station needs: stop when enough demand is served, or when one more route adds less than minGain of it. */
+  function routeCount(results, o) {
+    let i = 0; const most = Math.min(o.most, results.length);
+    while (i + 1 < most && results[i].unservedShare > o.maxUnserved && results[i].unservedShare - results[i + 1].unservedShare >= o.minGain) i++;
+    return i + 1;
+  }
+  /* Demand carried by each route when several run together. Every place uses its quickest route, so nobody is counted twice. */
+  function shareDemand(nodes, sel) {
+    const out = sel.map(() => ({ demand: 0, access: 0, egress: 0 }));
+    nodes.forEach((n, j) => { let b = -1, t = Infinity; sel.forEach((c, i) => { const x = c.time.get(j); if (x !== undefined && x < t - 1e-9) { t = x; b = i; } }); if (b >= 0) { out[b].demand += n.demand; out[b].access += n.access; out[b].egress += n.egress; } });
+    return out;
+  }
+  /* Fewest buses that keep the longest gap and have room for the passengers of the busy hours. */
+  function busesNeeded(o) {
+    let w = 0; for (let t = o.first; t < o.last; t++) w += level(t, o.peak);
+    const busiest = (Math.max(o.egress, o.access) * o.peak) / w; // passengers a minute in one direction
+    return Math.max(o.charge ? 2 : 1, Math.ceil(o.cycle / o.maxGap - 1e-9), Math.ceil((o.cycle * busiest) / o.seats - 1e-9));
+  }
+
   /* Bus stops along a route, in order, at least minGap km apart. */
   function stopsAlong(line, stops, minGap = C.stopGapKm, off = 0.05) {
     const r = resample(line, 0.03), hit = [];
@@ -481,5 +500,5 @@
   }
 
   const hhmm = (t) => { if (t === null || t === undefined) return ""; t = Math.round(t); return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
-  root.Engine = { C, dist, Network, resample, overlap, cover, kShortest, norm, similarity, Gazetteer, readPoint, clock, legsFromRows, demandNodes, density, serve, objective, exhaustive, genetic, planRoutes, stopsAlong, timetable, evenTimetable, assignBuses, boardRiders, spread, simpleControl, runDay, measure, noiseFor, loop, bunching, rng, gauss, hhmm, level, byEnd, countSets };
+  root.Engine = { C, dist, Network, resample, overlap, cover, kShortest, norm, similarity, Gazetteer, readPoint, clock, legsFromRows, demandNodes, density, serve, objective, exhaustive, genetic, planRoutes, routeCount, shareDemand, busesNeeded, stopsAlong, timetable, evenTimetable, assignBuses, boardRiders, spread, simpleControl, runDay, measure, noiseFor, loop, bunching, rng, gauss, hhmm, level, byEnd, countSets };
 })(typeof window !== "undefined" ? window : globalThis);
