@@ -24,7 +24,8 @@
     <button role="tab" id="t2" aria-controls="s2" aria-selected="false">2. Routes</button>
     <button role="tab" id="t3" aria-controls="s3" aria-selected="false">3. Timetable</button>
     <button role="tab" id="t4" aria-controls="s4" aria-selected="false">4. Bunching</button>
-    <button role="tab" id="t5" aria-controls="s5" aria-selected="false">About</button>
+    <button role="tab" id="t5" aria-controls="s5" aria-selected="false">5. Full plan</button>
+    <button role="tab" id="t6" aria-controls="s6" aria-selected="false">About</button>
   </nav>
 </header>
 <main>
@@ -114,6 +115,30 @@
   </section>
 
   <section id="s5" role="tabpanel" aria-labelledby="t5" hidden>
+    <h2>Plan for all stations</h2>
+    <p>Finds feeder routes from every metro station and a timetable for each, then saves them as a PDF with maps and an Excel. It uses the settings in steps 1 to 3.</p>
+    <div class="grid">
+      <label for="fmost">Most routes from one station</label><input id="fmost" type="number" min="1" max="6" value="3">
+      <label for="fgain">Add a route only if it serves this much more (%)</label><input id="fgain" type="number" min="0" max="50" value="5">
+      <label for="friders">Passengers a day on an average route, each way</label><input id="friders" type="number" min="1" max="20000" value="330">
+      <label for="fbuses">Buses on each route (0 = automatic)</label><input id="fbuses" type="number" min="0" max="20" value="0">
+    </div>
+    <p class="note">The passenger number is a starting value. Busier routes get more of it, in proportion to the demand they serve.</p>
+    <div class="row"><button id="fplan" class="main">Plan all stations</button></div>
+    <div id="fchoose" hidden>
+      <h2>Choose routes</h2>
+      <div class="grid">
+        <label for="fbest">Which routes</label><select id="fbest"><option value="0">All routes</option><option value="5">Best 5</option><option value="10">Best 10</option><option value="15">Best 15</option><option value="20">Best 20</option><option value="-1">My own choice</option></select>
+        <label for="fpath">Road path</label><select id="fpath"><option value="0">Best path (recommended)</option><option value="1">Shortest path</option><option value="2">2nd shortest path</option><option value="3">3rd shortest path</option><option value="-1">Different for each route</option></select>
+      </div>
+      <p class="note">Best means the most demand served. To make your own choice, tick routes or change a path in the list.</p>
+      <div class="row"><button id="fpdf" class="main">Save PDF with maps</button><button id="fexcel" class="main">Save Excel</button></div>
+      <label class="tick"><input type="checkbox" id="fpages" checked> One PDF page for each route, with its map, stops and timetable</label>
+    </div>
+    <div id="fout"></div>
+  </section>
+
+  <section id="s6" role="tabpanel" aria-labelledby="t6" hidden>
     <h2>What this does</h2>
     <p>Many people live or work too far from a Kochi Metro station to walk. This tool helps plan the feeder buses that connect them.</p>
     <ol>
@@ -121,9 +146,10 @@
       <li><b>Routes:</b> compares the shortest road paths from a station and picks the set that serves the most demand with the least riding time.</li>
       <li><b>Timetable:</b> sets feeder departures to match train times, with the buses available and their charging breaks.</li>
       <li><b>Bunching:</b> tests the timetable against random traffic and finds the best way to keep buses apart.</li>
+      <li><b>Full plan:</b> plans every station together and saves a PDF with maps and an Excel with all timings.</li>
     </ol>
     <h2>Try it</h2>
-    <p>Open <b>2. Routes</b>, choose a station and press <b>Find routes</b>. Then open <b>3. Timetable</b> and press <b>Make timetable</b>. Then open <b>4. Bunching</b> and press <b>Check bunching</b>. Each step can be saved to Excel.</p>
+    <p>Open <b>2. Routes</b>, choose a station and press <b>Find routes</b>. Then open <b>3. Timetable</b> and press <b>Make timetable</b>. Then open <b>4. Bunching</b> and press <b>Check bunching</b>. Each step can be saved to Excel. For every station at once, open <b>5. Full plan</b> and press <b>Plan all stations</b>.</p>
     <h2>Made by</h2>
     <p><b>Devesh Vinayak</b><br>M.Tech, Transportation Systems Engineering<br>Department of Civil Engineering<br>Indian Institute of Science, Bengaluru</p>
     <p>Developed for M.Tech thesis research on integrating Kochi Metro with feeder services, 2026&ndash;27.</p>
@@ -165,5 +191,7 @@
 <script src="js/settings.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/app.js"></script>
+<script src="js/fullplan.js"></script>
+<script src="js/planpdf.js"></script>
 </body>
 </html>

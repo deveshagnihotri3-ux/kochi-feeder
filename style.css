@@ -40,6 +40,13 @@ button.main:hover:enabled { background: var(--deep); }
 input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
 input[type="file"]:focus-visible + *, :focus-visible { outline: 2px solid #1a62b8; outline-offset: 1px; }
 header :focus-visible { outline-color: #fff; outline-offset: -3px; }
+.tick { display: flex; gap: 8px; align-items: baseline; margin: 4px 0 10px; cursor: pointer; }
+#fout select { padding: 2px 4px; font-size: 13.5px; width: 100%; max-width: 165px; }
+#fout input, .tick input { accent-color: var(--accent); }
+#fout tr.group td { background: var(--light); font-weight: 600; color: var(--deep); }
+#fout tr.off td { color: #8d8799; }
+.num { background: none; border: 0; }
+.num span { display: block; min-width: 18px; height: 18px; line-height: 18px; border-radius: 9px; padding: 0 4px; color: #fff; font: 700 12px/18px "Source Sans 3", sans-serif; text-align: center; box-shadow: 0 0 0 1.5px #fff; }
 .table { overflow-x: auto; margin: 6px 0; }
 table { background: #fff; border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { border: 0; border-bottom: 1px solid #e4deed; padding: 5px 7px; text-align: left; vertical-align: top; }

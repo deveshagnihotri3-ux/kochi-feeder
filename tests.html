@@ -39,6 +39,15 @@ run("route choice", () => {
   // few survey places: 19, 16 and 16 passengers average 17, so two places are below average but must still get a route
   const vy = KD.stations.find((s) => s.name === "Vyttila"), few = E.demandNodes([[9.9387, 76.32766, 19], [9.98571, 76.33008, 16], [9.92298, 76.31755, 16]].map(([a, b, w]) => ({ p: [a, b], w, dir: "access" })), KD.busstops), v3 = E.planRoutes(net, vy, few, o);
   ok("a place below average demand still gets a route when too much demand is left out", v3.results.at(-1).unservedShare < 0.1 && v3.results.every((r) => once(r, v3.cands)), v3.results.map((r) => Math.round(100 - 100 * r.unservedShare) + "%").join(", "));
+  const u = (...v) => v.map((x) => ({ unservedShare: x })), rc = (r, most) => E.routeCount(r, { most, minGain: 0.05, maxUnserved: 0.1 });
+  ok("number of routes for a station: stops when served enough, or when one more adds too little", rc(u(0.6, 0.3, 0.08, 0), 6) === 3 && rc(u(0.6, 0.4, 0.38, 0.1), 6) === 2 && rc(u(0.6, 0.4, 0.2), 2) === 2 && rc(u(0.9), 6) === 1);
+  // two routes both pass place 0; it is counted only on the quicker one: 4 + 6 and 10
+  const sd = E.shareDemand([{ demand: 4, access: 3, egress: 1 }, { demand: 6, access: 6, egress: 0 }, { demand: 10, access: 5, egress: 5 }, { demand: 9, access: 9, egress: 0 }], [{ time: new Map([[0, 5], [1, 8]]) }, { time: new Map([[0, 7], [2, 9]]) }]);
+  ok("a place near two routes is counted once, on the quicker route", sd[0].demand === 10 && sd[0].access === 9 && sd[1].demand === 10 && sd[1].egress === 5, sd.map((q) => q.demand).join(", "));
+  // 120 min of even service, 240 passengers: 2 a minute. A 40 min cycle needs 80 seats, so 3 buses of 30; with few passengers the 20 min gap needs 2
+  const bn = { first: 600, last: 720, peak: 1, cycle: 40, maxGap: 20, seats: 30, egress: 240, access: 10, charge: null }; ok("buses needed, by hand: 3 for seats, 2 for the gap", E.busesNeeded(bn) === 3 && E.busesNeeded({ ...bn, egress: 10 }) === 2, E.busesNeeded(bn));
+  const plans = all.filter((a) => a.results.length), every = plans.every((a) => { const s = a.results.at(-1), q = E.shareDemand(a.usable, s.sel.map((i) => a.cands[i])).reduce((t, x) => t + x.demand, 0), T = a.usable.reduce((t, n) => t + n.demand, 0); return near(q / T, 1 - s.unservedShare, 1e-9); });
+  ok("demand shared between routes adds up to the demand served (all stations)", every, plans.length + " stations");
   // objective by hand: 10 riders for 6 min, 5 unserved of 15 with 10% allowed: 60 + 60 x 3.5 = 270
   const v = E.objective([0], [{ time: new Map([[0, 6]]) }], [{ demand: 10 }, { demand: 5 }], { maxUnserved: 0.1 }); ok("score matches a hand calculation (270)", near(v.value, 270), v.value);
 });

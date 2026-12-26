@@ -37,7 +37,7 @@
   <section id="overview">
     <h1>Planning feeder buses for Kochi Metro</h1>
     <p class="lead">Many people in Kochi live or work too far from a metro station to walk. This project uses origin&ndash;destination survey data to find where feeder buses are needed, plan their routes and match their timetable to the trains.</p>
-    <p>The planning tool runs in a web browser. It reads a survey in Excel, draws a demand map, compares road paths from a chosen station, and prepares a feeder timetable for the buses available. It then tests that timetable for bus bunching. Results from each step can be saved to Excel.</p>
+    <p>The planning tool runs in a web browser. It reads a survey in Excel, draws a demand map, compares road paths from a chosen station, and prepares a feeder timetable for the buses available. It then tests that timetable for bus bunching. Results from each step can be saved to Excel, and the full plan for all stations as a PDF with maps.</p>
     <p>The work is part of an M.Tech thesis on integrating Kochi Metro with feeder services, 2026&ndash;27.</p>
 
     <h2>Study area</h2>
@@ -71,6 +71,9 @@
     <h3>4. Bus bunching</h3>
     <p>A late bus finds more passengers waiting and gets later, while the bus behind catches up. The timetable is run with random traffic to see how often this happens and whether holding buses at a stop helps.</p>
     <figure><a href="img/step4.jpg"><img src="img/step4.jpg" width="1350" height="840" loading="lazy" alt="Bunching step: chart of bus positions over one simulated day"></a><figcaption><b>Figure 6.</b> Bus positions on one simulated day with heavy traffic, without and with holding.</figcaption></figure>
+    <h3>5. Full plan</h3>
+    <p>This step plans every metro station together. You can keep all routes, only the best ones or your own choice, and change any route to its 2nd or 3rd shortest path. The plan is saved as a PDF with a map of all routes and a page for each route, and as an Excel with every departure.</p>
+    <figure><a href="img/step5.jpg"><img src="img/step5.jpg" width="1350" height="840" loading="lazy" alt="Three pages of the PDF: map of all feeder routes, table of routes, and one route with its map, stops and timetable"></a><figcaption><b>Figure 7.</b> Pages from the PDF, using estimated demand and train times that expired on 31 December 2025.</figcaption></figure>
   </section>
 
   <section id="methods">
@@ -85,7 +88,7 @@
         <tr><th scope="row">Bunching</th><td>Holding rules compared over 300 simulated days</td><td>Daganzo (2009); Xuan et al. (2011)</td></tr>
       </tbody>
     </table></div>
-    <p>The timetable and bunching formulas are checked against values published in their papers. The <a href="tests.html">79 calculation tests</a> can be run in the browser.</p>
+    <p>The timetable and bunching formulas are checked against values published in their papers. The <a href="tests.html">83 calculation tests</a> can be run in the browser.</p>
     <h3>Limits</h3>
     <ul>
       <li>One-way streets, narrow roads and turning restrictions are not included, so routes must be checked on the ground.</li>
@@ -123,6 +126,7 @@
     <li><a href="tool.html#routes">2. Routes</a></li>
     <li><a href="tool.html#timetable">3. Timetable</a></li>
     <li><a href="tool.html#bunching">4. Bus bunching</a></li>
+    <li><a href="tool.html#plan">5. Full plan</a></li>
     <li><a href="tool.html#about">About the tool</a></li>
   </ul>
   <a class="start" href="tool.html">Open the planning tool</a>

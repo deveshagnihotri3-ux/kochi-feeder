@@ -2,7 +2,7 @@
 
 Made by **Devesh Vinayak**, M.Tech Transportation Systems Engineering, Indian Institute of Science, Bengaluru. An academic prototype, not an official website of Kochi Metro Rail Limited or IISc.
 
-A browser tool in four steps: demand areas from OD survey data, feeder routes from a metro station, a feeder timetable matched to trains, and a check for bus bunching. It needs no server. Excel files are read in the browser and are never uploaded.
+A browser tool in five steps: demand areas from OD survey data, feeder routes from a metro station, a feeder timetable matched to trains, a check for bus bunching, and a full plan for all stations saved as a PDF with maps and an Excel. It needs no server. Excel files are read in the browser and are never uploaded.
 
 **Do not add survey responses, KMRL ticket data or KMRL internal timetables to this repository. It is public.**
 
@@ -16,6 +16,9 @@ A browser tool in four steps: demand areas from OD survey data, feeder routes fr
 | Route ends | Places with at least average demand; paths up to 1.5 times the shortest. If more than the allowed 10% of demand is off every shortest path, the places left out become route ends too, highest demand first | Shrivastav & Dhingra 2001; adding the rest as route ends is own |
 | Route set | Least passenger riding time, plus 60 minutes for each passenger unserved beyond the allowed 10%. At most one route to each place | Verma & Dhingra 2005, eq. 1, the penalty in "Application of Genetic Algorithm", and Case 1 (selective search) |
 | Search | Every combination when there are 60,000 or fewer, otherwise a genetic algorithm (roulette selection, uniform crossover 0.9, mutation 0.1) | Verma & Dhingra 2005 |
+| Full plan: routes for each station | The set for the smallest number of routes that serves enough demand; one more route is added only if it serves at least 5% more | Own |
+| Full plan: demand of a route | Every place is counted once, on its quickest route. The best routes are those with the most demand | Own |
+| Full plan: passengers and buses | Passengers follow demand: a route with average demand gets the number entered. Buses are the fewest that keep the longest gap and have enough seats in the busy hours | Own |
 | Boarding | First come, first served, up to the bus capacity | Dou et al. 2017, eqs 4 to 9 |
 | Timetable | Least waiting time plus trip cost, with least and longest gaps | Dou et al. 2017, eqs 1 to 3 and 11 |
 | Bus motion | Extra gap means extra boarding time, so delays grow | Xuan et al. 2011, eqs 1 to 3 |
@@ -54,6 +57,6 @@ D is holding time, d slack, e lateness, h the gap to the bus ahead, H the planne
 Open `tests.html` to run the calculation tests.
 
 ## Data and licences
-© OpenStreetMap contributors (ODbL): roads, places, Water Metro terminals (shown on the map only; travel by water is not modelled). Jungle Bus KochiTransport GTFS (ODbL): 3,228 bus stops and 30 city boat jetties. The map shows the jetties separately, but the calculations still treat them as possible stops. Contains data provided by Kochi Metro Rail Limited: stations, train times. WorldPop 2020: population. Open Data Kerala: local body areas. Libraries: Leaflet (BSD 2-Clause), SheetJS Community Edition (Apache 2.0). Font: Source Sans 3 (SIL Open Font License).
+© OpenStreetMap contributors (ODbL): roads, places, Water Metro terminals (shown on the map only; travel by water is not modelled). Jungle Bus KochiTransport GTFS (ODbL): 3,228 bus stops and 30 city boat jetties. The map shows the jetties separately, but the calculations still treat them as possible stops. Contains data provided by Kochi Metro Rail Limited: stations, train times. OpenStreetMap water areas are used in the PDF maps. WorldPop 2020: population. Open Data Kerala: local body areas. Libraries: Leaflet (BSD 2-Clause), SheetJS Community Edition (Apache 2.0), jsPDF (MIT). Font: Source Sans 3 (SIL Open Font License).
 
 Photos on the home page (`img/photos`) are from Wikimedia Commons, cropped, with number plates blurred. Metro line, feeder bus and feeder auto: Vis M, CC BY-SA 4.0. City bus: Athulvis, CC BY-SA 3.0. Metro train: 4-RAZOR 01, CC0. Water Metro: Shyamal, CC0. The edited photos keep the same licences. The home page footer links to each original.
