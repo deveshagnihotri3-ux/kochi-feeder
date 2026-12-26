@@ -27,7 +27,7 @@
   map.attributionControl.addAttribution("KMRL GTFS, Jungle Bus, WorldPop, Open Data Kerala");
   map.createPane("heat").style.zIndex = 350;
   const HEAT = [[255, 255, 178], [254, 204, 92], [253, 141, 60], [240, 59, 32], [189, 0, 38]];
-  const line = L.layerGroup().addTo(map), heat = L.layerGroup().addTo(map), areas = L.layerGroup().addTo(map), old = L.layerGroup(), bus = L.layerGroup(), jetty = L.layerGroup(), water = L.layerGroup().addTo(map), routes = L.layerGroup().addTo(map);
+  const line = L.layerGroup().addTo(map), heat = L.layerGroup().addTo(map), areas = L.layerGroup().addTo(map), old = L.layerGroup(), bus = L.layerGroup(), jetty = L.layerGroup(), water = L.layerGroup().addTo(map), routes = L.layerGroup().addTo(map), full = L.layerGroup();
   L.polyline(KD.metroline, { color: "#fff", weight: 7, interactive: false }).addTo(line);
   L.polyline(KD.metroline, { color: "#1c1c1c", weight: 3.5, interactive: false }).addTo(line);
   stations.forEach((s) => L.circleMarker([s.lat, s.lon], { radius: 4.5, color: "#1c1c1c", weight: 2, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(s.name).on("click", () => { if (!placing) { $("station").value = s.id; } }).addTo(line));
@@ -51,15 +51,18 @@
     [heat, "Demand, low to high", () => swatch("background:linear-gradient(90deg,#ffffb2,#fd8d3c,#bd0026)")],
     [areas, "Demand area, size = demand", () => swatch("background:#3b1f5b", "dot")],
     [routes, "Selected feeder routes", () => swatch("background:linear-gradient(90deg,#c22f2f 33%,#1f5fb4 33% 66%,#7a3fa0 66%)", "bar")],
+    [full, "All planned routes", () => swatch("background:linear-gradient(90deg,#c22f2f 33%,#1f5fb4 33% 66%,#00786c 66%)", "bar")],
     [line, "Kochi Metro", () => swatch("background:#1c1c1c", "bar")],
     [water, "Water Metro", () => h("i", { className: "sign", innerHTML: SIGN.water })],
     [jetty, "Boat jetties", () => h("i", { className: "sign", innerHTML: SIGN.jetty })],
     [bus, "City bus stops", () => swatch("background:#444", "stop")],
     [old, "Current KMRL feeders", () => swatch("background:repeating-linear-gradient(90deg,#1f5fb4 0 7px,transparent 7px 11px)", "bar")]];
+  let shown = null; // routes of step 2, listed in the legend
   function drawLegend(sel) {
+    shown = sel; const all = map.hasLayer(full);
     legend.list.replaceChildren(h("b", { textContent: S.source === "potential" ? "Potential demand (estimate)" : S.source === "sample" ? "Made-up demand" : "Survey demand" }),
       ...LAYERS.flatMap(([layer, name, mark]) => {
-        if (layer === routes && !sel) return [];
+        if ((layer === routes && (!sel || all)) || (layer === full && !all)) return [];
         const tick = h("input", { type: "checkbox", checked: map.hasLayer(layer), onchange: () => (tick.checked ? layer.addTo(map) : map.removeLayer(layer)) });
         return [h("label", null, tick, mark(), name), ...(layer === routes ? sel.map((c, i) => h("div", { className: "sub" }, swatch("background:" + ROUTE_COLOURS[i], "bar"), `Route ${i + 1} to ${c.end.name}`)) : [])];
       }));
@@ -99,6 +102,7 @@
       S.nodes.forEach((n) => { n.station = nearestByRoad(n.p); });
       showSource(); drawDemand(used, keepView); listDemand(used);
     } catch (err) { say("odsummary", err); }
+    if (window.App && App.onData) App.onData(); // the full plan of step 5 no longer fits the data
   }
   function drawDemand(used, keepView) {
     heat.clearLayers(); areas.clearLayers(); drawLegend();
@@ -136,7 +140,7 @@
   }
   const norm = (k) => String(k).trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
   const stationSheet = () => [["Station names to use"], ...stations.map((s) => [s.name])];
-  const settings = () => [["Setting", "Value"], ["Demand source", $("source").textContent], ...[...document.querySelectorAll("#s1 .grid label, #s2 .grid label, #s3 .grid label, #s4 .grid label")].map((l) => { const e = $(l.htmlFor); return [l.textContent, e.selectedOptions ? (e.selectedOptions[0] || {}).textContent || "" : e.value]; }), ["Made on", new Date().toLocaleString("en-IN")]];
+  const settings = () => [["Setting", "Value"], ["Demand source", $("source").textContent], ...[...document.querySelectorAll("#s1 .grid label, #s2 .grid label, #s3 .grid label, #s4 .grid label, #s5 .grid label")].map((l) => { const e = $(l.htmlFor); return [l.textContent, e.selectedOptions ? (e.selectedOptions[0] || {}).textContent || "" : e.value]; }), ["Made on", new Date().toLocaleString("en-IN")]];
 
   $("odtemplate").onclick = () => save("OD_template.xlsx", [
     ["OD", [COLS], COLS.map((c) => Math.max(12, c.length + 2))],
@@ -171,20 +175,25 @@
   /* ---------- step 2 ---------- */
   stations.forEach((s) => $("station").append(h("option", { value: s.id, textContent: s.name }))); $("station").value = "KLMT";
   const ord = (n) => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || "th");
+  function routeOptions(maxRoutes) {
+    const o = { K: val("k"), maxRoutes, minKm: val("minkm"), maxKm: val("maxkm"), walk: val("walk") / 1000, speed: val("speed"), maxUnserved: val("unserved") / 100, maxShare: val("share") / 100, maxStretch: 1.5, walkZone: val("demwalk") / 1000, maxEnds: E.C.maxRouteEnds };
+    if (o.minKm >= o.maxKm) throw new Error("The shortest route must be below the longest route.");
+    return o;
+  }
+  function planFor(st, o) { // routes for one station; used by steps 2 and 5
+    const pts = S.points.filter((q) => q.station === st.id && !walkable(q.p));
+    if (!pts.length) throw new Error(`No demand outside walking distance uses ${st.name}. Choose another station.`);
+    const plan = E.planRoutes(net, st, E.demandNodes(pts, KD.busstops, { radius: val("demradius") / 1000 }), o);
+    if (!plan.cands.length) throw new Error(plan.reason || "No path met the length limits.");
+    return Object.assign(plan, { station: st, o, total: plan.usable.reduce((s, n) => s + n.demand, 0) });
+  }
   $("plan").onclick = () => {
     $("plan").disabled = true; $("routeout").replaceChildren(h("p", { textContent: "Finding routes\u2026" }));
     setTimeout(() => {
       try {
-        const st = byId[$("station").value], pts = S.points.filter((q) => q.station === st.id && !walkable(q.p));
-        if (!pts.length) throw new Error(`No demand outside walking distance uses ${st.name}. Choose another station.`);
-        const nodes = E.demandNodes(pts, KD.busstops, { radius: val("demradius") / 1000 });
-        const o = { K: val("k"), maxRoutes: 6, minKm: val("minkm"), maxKm: val("maxkm"), walk: val("walk") / 1000, speed: val("speed"), maxUnserved: val("unserved") / 100, maxShare: val("share") / 100, maxStretch: 1.5, walkZone: val("demwalk") / 1000, maxEnds: E.C.maxRouteEnds };
-        if (o.minKm >= o.maxKm) throw new Error("The shortest route must be below the longest route.");
-        const t0 = performance.now(), plan = E.planRoutes(net, st, nodes, o); plan.ms = performance.now() - t0;
-        if (!plan.cands.length) throw new Error(plan.reason || "No path met the length limits.");
-        const total = plan.usable.reduce((s, n) => s + n.demand, 0), have = new Set();
+        const plan = planFor(byId[$("station").value], routeOptions(6)), have = new Set(), o = plan.o;
         KD.feeders.forEach((f) => { const l = f.route.startsWith("F1") ? null : f.line; if (l) E.serve(l, plan.usable, o.walk).forEach((_, j) => have.add(j)); });
-        Object.assign(plan, { station: st, o, total, now: [...have].reduce((s, j) => s + plan.usable[j].demand, 0) });
+        plan.now = [...have].reduce((s, j) => s + plan.usable[j].demand, 0);
         plan.cands.forEach((c) => (c.stops = null)); S.plan = plan;
         showRoutes(Math.min(val("maxroutes"), plan.results.length) - 1); $("routeexport").disabled = false;
       } catch (err) { S.plan = null; routes.clearLayers(); drawLegend(); fillTimetableRoutes(); $("routeexport").disabled = true; say("routeout", err); }
@@ -356,8 +365,10 @@
   };
 
   /* ---------- tabs ---------- */
-  const tabs = [1, 2, 3, 4, 5].map((i) => $("t" + i));
-  const open = (i) => tabs.forEach((t, j) => { t.setAttribute("aria-selected", i === j); t.tabIndex = i === j ? 0 : -1; $("s" + (j + 1)).hidden = i !== j; $("source").hidden = i === 4; $("panel").scrollTop = 0; });
+  const tabs = [1, 2, 3, 4, 5, 6].map((i) => $("t" + i));
+  const open = (i) => { tabs.forEach((t, j) => { t.setAttribute("aria-selected", i === j); t.tabIndex = i === j ? 0 : -1; $("s" + (j + 1)).hidden = i !== j; }); $("source").hidden = i === 5; $("panel").scrollTop = 0; if (App.onTab) App.onTab(i === 4); };
   tabs.forEach((t, i) => { t.onclick = () => open(i); t.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = (i + d + tabs.length) % tabs.length; open(n); tabs[n].focus(); } }; });
-  open(Math.max(0, ["#demand", "#routes", "#timetable", "#bunching", "#about"].indexOf(location.hash))); showTrains(); usePotential(); window.AppState = S;
+  // tools shared with step 5 (fullplan.js)
+  window.App = { S, E, net, map, stations, routes, full, h, fill, table, fmt, val, mins, say, save, settings, ord, stopsOf, walkable, routeOptions, planFor, trainTimes, drawLegend: () => drawLegend(shown) };
+  open(Math.max(0, ["#demand", "#routes", "#timetable", "#bunching", "#plan", "#about"].indexOf(location.hash))); showTrains(); usePotential(); window.AppState = S;
 })();
